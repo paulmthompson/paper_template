@@ -1,0 +1,39 @@
+---
+title: "Neuralyzer CLI Backend"
+---
+
+## Overview
+
+[Neuralyzer](https://github.com/paulmthompson/WhiskerToolbox) (`DataManagerPipelineRunner`) is where our lab standardizes many behavioral, video, and kinematic extraction routines. Neuralyzer remains the source of truth for its own load, transform, and save implementations; each paper repository owns:
+
+1. **Version-controlled JSON templates & V2 pipelines** (`dvc_pipeline/neuralyzer_templates/`)
+2. **Deterministic template rendering & variable expansion** (`dvc_pipeline/neuralyzer_json.py`)
+3. **Workflow orchestration** (DVC or Snakemake stages running per session/target)
+4. **In-process post-processing** converting temporary CSV outputs into compact cached tables under `data/processed/`
+
+## Native Cross-Platform Binary Discovery
+
+`DataManagerPipelineRunner` is built natively across Linux, macOS, and Windows. Never hardcode absolute executable paths in workflow configs or Python scripts. `resolve_neuralyzer_runner()` locates the binary in strict order:
+
+1. Explicit `--neuralyzer-runner` CLI argument
+2. `NEURALYZER_RUNNER` environment variable
+3. `DataManagerPipelineRunner` (or `DataManagerPipelineRunner.exe`) on `PATH`
+
+## V2 Command Pipelines (Preferred Pattern)
+
+Prefer Neuralyzer's V2 `commands` array over legacy `transformations.steps`:
+
+- Store reusable transform definitions under `dvc_pipeline/neuralyzer_templates/pipelines/*.json`.
+- Invoke them from session templates via `"command_name": "RunTransformsV2Pipeline"`.
+- For sub-frame upsampling (for example 4x sinc-upsampled curvature), prepend `"command_name": "UpsampleTimeFrame"` (`source_time_key: "time"`, `output_time_key: "time_4x"`) and append `RunTransformsV2Pipeline` commands pointing to a checked-in `sinc_upsample.json` pipeline.
+
+## Temporary CSVs → Cached Tables
+
+1. Render `rendered_pipeline.json` into `data/processed/<experiment>/<animal>/<session>/neuralyzer/`.
+2. Execute `DataManagerPipelineRunner --pipeline rendered_pipeline.json` to emit ephemeral CSV intermediates.
+3. Post-process those CSVs in Python in the same stage—computing derived quantities (such as `NaN`-safe derivatives per contiguous finite segment and video-frame to DAQ-tick alignment) and saving compact Parquet tables (`kinematics.parquet`, `kinematics_4x.parquet`) with schema metadata (`time_unit`, `kinematic_sample_factor`, `daq_tick_mapping`).
+4. Track only `rendered_pipeline.json` and the final cached tables as pipeline outputs; leave temporary CSVs untracked.
+
+## Testing Without the Binary
+
+Unit tests under `tests/dvc_pipeline/` must **never** require the `DataManagerPipelineRunner` executable. Test template loading, strict `${var}` expansion, expected save-path discovery, runner resolution via `monkeypatch`, and Python post-processing math using `tmp_path` fixtures.

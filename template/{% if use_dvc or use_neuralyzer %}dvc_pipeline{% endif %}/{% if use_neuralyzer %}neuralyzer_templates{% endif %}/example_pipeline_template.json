@@ -1,0 +1,35 @@
+{
+    "variables": {
+        "input_key": "raw_signal",
+        "output_key": "processed_signal"
+    },
+    "loads": [
+        {
+            "data_key": "${input_key}",
+            "format": "csv",
+            "path": "${repo_root}/data/external/gdrive/${experiment}/${animal}/${session}/signal.csv"
+        }
+    ],
+    "commands": [
+        {
+            "command_name": "RunTransformsV2Pipeline",
+            "parameters": {
+                "input_key": "${input_key}",
+                "output_key": "${output_key}",
+                "pipeline_path": "${repo_root}/dvc_pipeline/neuralyzer_templates/pipelines/example_transform.json"
+            }
+        }
+    ],
+    "saves": [
+        {
+            "data_key": "${output_key}",
+            "format": "csv",
+            "path": "${neuralyzer_output_dir}/processed_signal.csv",
+            "format_options": {
+                "save_header": true,
+                "header": "Time,Data",
+                "precision": 4
+            }
+        }
+    ]
+}

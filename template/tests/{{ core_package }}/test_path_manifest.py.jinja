@@ -1,0 +1,39 @@
+"""Tests for newline-delimited path manifest helpers and temp-only write guard."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from {{ core_package }}.path_manifest import (
+    load_paths_from_line_manifest,
+    write_paths_to_line_manifest,
+)
+
+
+def test_line_manifest_roundtrip(tmp_path: Path) -> None:
+    manifest = tmp_path / "inputs.manifest.txt"
+    expected = [Path("data/processed/a.parquet"), Path("data/processed/b.parquet")]
+
+    written = write_paths_to_line_manifest(expected, manifest)
+    assert written == manifest
+    assert load_paths_from_line_manifest(manifest) == expected
+
+
+def test_load_paths_skips_blank_lines(tmp_path: Path) -> None:
+    manifest = tmp_path / "blank.manifest.txt"
+    manifest.write_text("\n  first/file.csv  \n\nsecond/file.csv\n", encoding="utf-8")
+
+    assert load_paths_from_line_manifest(manifest) == [
+        Path("first/file.csv"),
+        Path("second/file.csv"),
+    ]
+
+
+def test_write_guard_blocks_repo_writes() -> None:
+    repo_root = Path(__file__).resolve().parents[2]
+    forbidden = repo_root / "should_never_be_written.tmp"
+
+    with pytest.raises(PermissionError, match="Blocked test filesystem write"):
+        forbidden.write_text("blocked", encoding="utf-8")

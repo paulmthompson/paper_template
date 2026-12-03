@@ -1,0 +1,66 @@
+# Layer 3 modular configuration for example_figure.
+# Option precedence:
+#   1. Layer 1 component defaults (figures/<component>/options.py)
+#   2. plot_defaults.<component>
+#   3. examples.<name>.overrides
+#   4. layout.panels[].overrides
+
+style:
+  tick_labelsize: 6.5
+  tick_length: 3.0
+  spine_linewidth: 0.75
+  panel_label_fontsize: 9.0
+
+# Set `enabled: true` during development to render diagnostic badges on every panel.
+# Individual examples or layout cells can override any field with `true`/`false`
+# (or leave omitted / `null` to inherit from this top-level block).
+diagnostics:
+  enabled: false
+  display_data_names: true
+  display_sample_sizes: true
+  display_summary_values: true
+
+examples:
+  baseline:
+    dataset_name: demo_baseline
+    frequency_hz: 2.0
+    decay_rate: 1.0
+    sample_count: 24
+    overrides:
+      line_color: "#1F5A96"
+      title: "Baseline Response"
+  fast_decay:
+    dataset_name: demo_fast_decay
+    frequency_hz: 3.5
+    decay_rate: 2.2
+    sample_count: 18
+    overrides:
+      line_color: "#B83A2D"
+      title: "Fast-Decay Response"
+
+plot_defaults:
+  example_signal:
+    linewidth: 1.25
+    xlabel: "Time (s)"
+    ylabel: "Signal (a.u.)"
+
+layout:
+  figsize_in: [6.8, 2.4]
+  left: 0.09
+  right: 0.98
+  bottom: 0.20
+  top: 0.84
+  wspace: 0.34
+  width_ratios: [1.0, 1.0]
+  panels:
+    - label: A
+      component: example_signal
+      example: baseline
+    - label: B
+      component: example_signal
+      example: fast_decay
+      overrides:
+        # Example per-cell diagnostic override (`null` inherits top-level setting;
+        # set `false` here to silence a crowded panel while keeping others active).
+        diagnostics:
+          display_summary_values: null

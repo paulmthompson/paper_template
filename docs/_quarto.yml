@@ -1,0 +1,33 @@
+project:
+  type: website
+  title: "Wang Lab Paper Repository Handbook"
+
+website:
+  title: "Wang Lab Paper Repository Handbook"
+  sidebar:
+    style: "docked"
+    contents:
+      - text: "Architecture Overview"
+        href: architecture_overview.qmd
+      - text: "Figure Architecture"
+        href: figure_architecture.qmd
+      - section: "External Backends"
+        contents:
+          - backends/index.qmd
+          - backends/neuralyzer.qmd
+          - backends/r.qmd
+          - backends/stan.qmd
+          - backends/moose.qmd
+      - section: "Developer Notes"
+        contents:
+          - developer_notes/workflow_orchestration.qmd
+          - developer_notes/cross_platform_tips.qmd
+          - developer_notes/conda_isolation.qmd
+          - developer_notes/testing_and_quality.qmd
+
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    number-sections: true
+    theme: cosmo

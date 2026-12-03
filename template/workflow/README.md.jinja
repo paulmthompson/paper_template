@@ -1,0 +1,56 @@
+# `workflow/` — Execution Logic, Figure Drivers, & Snakemake Rules
+
+This directory holds the **build system** for {{ project_name }}: reusable processing rules, Layer 2 figure-component adapters, Layer 3 multi-panel figure stitchers, and Snakemake profiles.
+
+## Directory Layout
+
+```text
+workflow/
+├── profiles/default/config.yaml         # Snakemake 9 rerun-trigger & checksum settings
+├── processing/
+│   ├── rules/                           # Reusable, data-agnostic Snakemake rules (*.smk)
+│   └── scripts/                         # Processing CLI drivers
+└── figures/
+    ├── components/<component_name>/     # Layer 2: Repo data adapter + standalone panel PDF
+    │   ├── load_data.py                 #   Reads data/processed/ or results/ -> Layer 1 dataclasses
+    │   ├── driver.py                    #   CLI: uv run python -m workflow.figures.components.<name>.driver
+    │   └── component.smk                #   Snakemake rule -> results/figures/components/<name>.pdf
+    └── <figure_id>/                     # Layer 3: Multi-panel manuscript/supplemental figure
+        ├── figure_options.yaml          #   Git-tracked style, diagnostics, examples, plot_defaults, layout
+        ├── stitch.py                    #   Composes panels via nested GridSpec / GridSpecFromSubplotSpec
+        └── <figure_id>.smk              #   Snakemake rule -> results/figures/<figure_id>/<figure_id>.pdf
+```
+
+## Modular `figure_options.yaml` Convention
+
+Keep data selection, styling, diagnostic overlays, and layout geometry as distinct YAML sections:
+
+- **`style`**: Figure-wide typography and axis stroke geometry (`tick_labelsize`, `tick_length`, `spine_linewidth`, etc.) applied via `figures.styles.figure_style.apply_figure_style`.
+- **`diagnostics`**: Top-level diagnostic overlay intent flags (`enabled`, `display_data_names`, `display_sample_sizes`, `display_summary_values`). Any unset/`null` field in a component default or layout cell inherits from the top-level block; an explicit `true`/`false` overrides locally. Turn `enabled: true` during development and `false` for publication builds.
+- **`examples`**: Reusable named data selections (sessions, windows, conditions) referenced by layout cells without duplication.
+- **`plot_defaults`**: Per-component default display options.
+- **`layout`**: Panel order, GridSpec ratios/spacing, and per-cell overrides.
+
+Resolve component options in strict override order:
+1. Layer 1 Pydantic defaults (`figures/<component>/options.py`)
+2. Figure-wide `plot_defaults.<component>`
+3. Named example overrides (`examples.<name>.overrides`)
+4. Specific layout cell overrides (`layout.panels[].overrides`)
+
+## Windows CLI-Limit Pattern (`--manifest`)
+
+Windows `cmd.exe` caps `CreateProcess` command lines at **8,191 characters**. Never pass hundreds of Snakemake `{input}` paths directly on a `shell:` command line. Instead:
+
+1. Use a `run:` block to write a UTF-8 newline-delimited manifest via `{{ core_package }}.path_manifest.write_paths_to_line_manifest`.
+2. Invoke your CLI with `--manifest <file>` (short argv).
+3. Read the paths with `{{ core_package }}.path_manifest.load_paths_from_line_manifest`.
+4. Remove the temporary manifest after success.
+
+## Commands
+
+```bash
+uv run snakemake --dry-run
+uv run snakemake --cores all
+uv run snakefmt --check Snakefile workflow/
+uv run snakemake --lint
+```

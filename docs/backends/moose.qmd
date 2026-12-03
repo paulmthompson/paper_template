@@ -1,0 +1,34 @@
+---
+title: "MOOSE Simulation Backend"
+---
+
+## Overview
+
+The **MOOSE** backend supports finite-element and Monte Carlo ray-tracing simulations built as a C++/MPI application (as used in `optopatcher`). Because MOOSE relies on a dedicated conda compiler/MPI stack, it pairs with our general [Subshell Conda Isolation](../developer_notes/conda_isolation.qmd) wrapper (`scripts/in_moose_env.sh`) so conda never interferes with the repository's `uv` Python environment.
+
+*(Planned as a composable `use_moose` Copier backend in Phase 2.)*
+
+## Build & Sweep Integration (`moose.smk`)
+
+- **Compile via Snakemake:** Define a Snakemake rule compiling the application binary (`<app>-opt`) through `./scripts/in_moose_env.sh make -C <sim_dir> -j 8` whenever C++ sources or the `Makefile` change.
+- **Declarative sweeps (`sweeps.yaml`):** Drive parameter sweeps from a git-tracked YAML table rather than ad-hoc shell scripts.
+- **Cache simulation results as Parquet:** Convert Exodus (`.e`) meshes and MOOSE CSV outputs into compact Parquet tables under `results/simulations/` so Layer 2 Python figure adapters load results instantaneously without re-parsing Exodus files.
+- **Exclude C++ from Python linters:** Add the simulation folder to `[tool.ruff] extend-exclude` and `[tool.ty.src] exclude` in `pyproject.toml`.
+
+## Physical Unit-System Hygiene
+
+When using MOOSE's ray-tracing module, choose scaled physical units (for example **mm – mW – s – °C** instead of meters) so element cross-products stay comfortably above MOOSE's unscaled internal `TRACE_TOLERANCE = 1e-8` in `TraceRayTools::lineLineIntersect2D`. Document the project's canonical unit system prominently in `AGENTS.md` and the simulation `README.md`.
+
+## Verification & `gold/` Regression Baselines
+
+Pair every custom physics kernel or boundary condition with MOOSE TestHarness tests (`test/tests/`) executed via:
+
+```bash
+(cd simulation && ../scripts/in_moose_env.sh ./run_tests -j 4)
+```
+
+Include:
+
+1. **Analytical ground-truth tests** (e.g., closed-form attenuation, critical-angle cutoff, thermal equilibrium).
+2. **Multi-rank MPI invariance tests** (`min_parallel = 2` or `4`) verifying identical tallies across ranks.
+3. **Committed `gold/` baselines** in Git so regressions are caught automatically.

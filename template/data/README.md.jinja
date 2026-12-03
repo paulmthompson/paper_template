@@ -1,0 +1,42 @@
+# `data/` — External Symlinks, Master Ledgers, & Parquet Firewall
+
+This directory separates **machine-local raw/curated external storage**, **git-tracked experimental metadata**, and **local processed Parquet tables**.
+
+## Directory Layout
+
+```text
+data/
+{% if use_dvc %}
+├── sessions.csv        # Git-tracked master session ledger (Single Source of Truth)
+{% endif %}
+{% if use_external_symlinks %}
+├── external/           # Git-ignored machine-local symlinks (created by scripts/setup_env.py)
+│   ├── local/          #   Large immutable raw data (DAQ binaries, raw videos)
+│   └── gdrive/         #   Synced Google Drive curated files (tracking CSVs, manual labels)
+{% endif %}
+└── processed/          # Git-ignored local Apache Parquet tables ("Parquet firewall")
+```
+
+{% if use_external_symlinks %}
+## Setting Up External Symlinks
+
+Never hardcode absolute paths (`C:/Users/...`, `/mnt/c/...`, `G:/My Drive/...`) in code or config files. Instead, run the cross-platform setup helper on each machine:
+
+```bash
+uv run python scripts/setup_env.py
+```
+
+Both `data/external/local/` and `data/external/gdrive/` should mirror the same experiment hierarchy (for example `<Experiment>/<Animal>/<Session>/`).
+
+{% endif %}
+## The Parquet Firewall (`data/processed/`)
+
+All raw binary parsing, coordinate alignment, and external-tool post-processing should land as compact, typed Apache Parquet tables under `data/processed/`. Downstream Snakemake analysis rules and Layer 2 figure data loaders read exclusively from `data/processed/` rather than directly from raw binaries or cloud-synced directories.
+
+{% if use_dvc %}
+## Master Ledger & Generated `params.yaml`
+
+- Checked-in CSV ledgers under `data/` (starting with `data/sessions.csv`) are the **Single Source of Truth** for cohort membership and session metadata (`Pipeline_Status == "Include"`).
+- Run `uv run python dvc_pipeline/build_params.py` after editing a ledger to regenerate the git-ignored `params.yaml` consumed by DVC and Snakemake.
+- Never hand-edit DVC-generated keys in `params.yaml`; non-generated keys (such as machine-local tool overrides) are preserved automatically.
+{% endif %}

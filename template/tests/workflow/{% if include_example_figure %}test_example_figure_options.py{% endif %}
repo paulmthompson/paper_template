@@ -1,0 +1,41 @@
+"""Unit tests for ``example_figure`` YAML option resolution and PDF stitching."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from workflow.figures.example_figure.stitch import (
+    load_figure_options,
+    resolve_example_signal_options,
+    stitch_example_figure,
+)
+
+
+def test_example_figure_options_precedence_and_diagnostics() -> None:
+    options_path = Path("workflow/figures/example_figure/figure_options.yaml")
+    config = load_figure_options(options_path)
+
+    panel_a = resolve_example_signal_options(config, config.layout.panels[0])
+    assert panel_a.line_color == "#1F5A96"
+    assert panel_a.linewidth == 1.25
+    assert panel_a.diagnostics.enabled is False
+
+    # Enabling diagnostics at top level propagates into panels (including null cell overrides)
+    enabled_config = config.model_copy(
+        update={
+            "diagnostics": config.diagnostics.model_copy(update={"enabled": True}),
+        }
+    )
+    panel_b = resolve_example_signal_options(enabled_config, enabled_config.layout.panels[1])
+    assert panel_b.diagnostics.show_data_names is True
+    assert panel_b.diagnostics.show_summary_values is True
+
+
+def test_stitch_example_figure_writes_pdf_to_tmp_path(tmp_path: Path) -> None:
+    config = load_figure_options(Path("workflow/figures/example_figure/figure_options.yaml"))
+    out_pdf = tmp_path / "example_figure.pdf"
+
+    result = stitch_example_figure(config, out_pdf)
+    assert result == out_pdf
+    assert out_pdf.is_file()
+    assert out_pdf.stat().st_size > 0

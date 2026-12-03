@@ -1,0 +1,135 @@
+# Copier configuration for Wang Lab scientific publication repositories.
+# Usage (from GitHub once tagged):
+#   uvx copier copy --trust gh:paulmthompson/paper_template ./my_paper
+# Usage (local prototyping from working tree):
+#   uvx copier copy --trust --vcs-ref=HEAD /home/wanglab/Programs/paper_template ./my_paper
+
+_min_copier_version: "9.3.0"
+_subdirectory: template
+_answers_file: .copier-answers.yml
+_envops:
+  trim_blocks: true
+  lstrip_blocks: true
+  keep_trailing_newline: true
+
+# Project-owned starter files that should NOT be overwritten by `copier update`
+# once the project has customized them. Shared infrastructure (tests/conftest.py,
+# figures/styles/figure_style.py, scripts/setup_env.py, section READMEs, .gitignore)
+# remains updatable via `uvx copier update`.
+_skip_if_exists:
+  - /README.md
+  - /dvc.yaml
+  - /data/sessions.csv
+
+project_name:
+  type: str
+  help: Human-readable repository / project name (used in README and docs).
+  default: "{{ _copier_conf.dst_path.name }}"
+
+project_slug:
+  type: str
+  help: Distribution slug for pyproject.toml (lowercase, hyphens allowed).
+  default: "{{ project_name | lower | replace(' ', '-') | replace('_', '-') }}"
+
+core_package:
+  type: str
+  help: Core Python domain package name (avoid generic 'core').
+  default: neuro_core
+  validator: >-
+    {% if not core_package.isidentifier() %}
+      core_package must be a valid Python identifier (e.g. neuro_core).
+    {% endif %}
+
+description:
+  type: str
+  help: Short one-line project description for pyproject.toml.
+  default: Scientific data analysis and publication figure pipeline
+
+use_external_symlinks:
+  type: bool
+  help: Include data/external/{local,gdrive} symlink convention and scripts/setup_env.py?
+  default: true
+
+use_dvc:
+  type: bool
+  help: >-
+    Add DVC + ledger-to-params.yaml pipeline? (Default false: start with
+    Snakemake-only unless you have large mutable GDrive inputs or need dvc.lock/dvc pull.)
+  default: false
+
+use_neuralyzer:
+  type: bool
+  help: Include Neuralyzer CLI JSON renderer, V2 template scaffold, and unit tests?
+  default: false
+
+include_example_figure:
+  type: bool
+  help: Include a minimal runnable Layer 1->2->3 example_signal component and example_figure?
+  default: true
+
+# Machine-local questions marked `secret: true` so Copier never writes personal
+# drive paths into git-tracked `.copier-answers.yml`. Collaborators run
+# `uv run python scripts/setup_env.py` on their own machines.
+local_data_dir:
+  type: str
+  help: Local raw data folder for data/external/local symlink (leave blank to skip for now).
+  default: ""
+  secret: true
+  when: "{{ use_external_symlinks }}"
+
+gdrive_data_dir:
+  type: str
+  help: Synced Google Drive folder for data/external/gdrive symlink (leave blank to skip for now).
+  default: ""
+  secret: true
+  when: "{{ use_external_symlinks }}"
+
+run_setup_tasks:
+  type: bool
+  help: Run post-copy setup tasks now (uv sync, symlink creation, dvc init, build_params)?
+  default: true
+  secret: true
+
+_tasks:
+  - command: ["uv", "sync"]
+    when: "{{ run_setup_tasks }}"
+  - command:
+      - uv
+      - run
+      - python
+      - scripts/setup_env.py
+      - --non-interactive
+      - --local-dir
+      - "{{ local_data_dir }}"
+      - --gdrive-dir
+      - "{{ gdrive_data_dir }}"
+    when: "{{ run_setup_tasks and use_external_symlinks }}"
+  - command:
+      - uv
+      - run
+      - python
+      - -c
+      - >-
+        import pathlib, subprocess;
+        p = pathlib.Path('.dvc');
+        git = pathlib.Path('.git').exists();
+        cmd = ['dvc', 'init'] if git else ['dvc', 'init', '--no-scm'];
+        subprocess.run(cmd, check=True) if not p.exists() else None
+    when: "{{ run_setup_tasks and use_dvc }}"
+  - command: ["uv", "run", "python", "dvc_pipeline/build_params.py"]
+    when: "{{ run_setup_tasks and use_dvc }}"
+
+_message_after_copy: |
+  Project '{{ project_name }}' has been scaffolded!
+
+  Next steps:
+    1. Review generated files (`git status`) and run verification checks:
+         uv run ruff check
+         uv run ty check
+         uv run pytest
+         uv run snakefmt --check Snakefile workflow/
+         uv run snakemake --cores 1
+  {% if use_external_symlinks %}
+    2. To create or update external data symlinks on any machine later:
+         uv run python scripts/setup_env.py
+  {% endif %}

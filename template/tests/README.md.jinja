@@ -1,0 +1,22 @@
+# `tests/` — Unit Tests & Temp-Only Write Guard
+
+Unit tests mirror the repository's active Python packages 1:1 (`tests/{{ core_package }}/`, `tests/figures/`, `tests/workflow/`{% if use_dvc or use_neuralyzer %}, `tests/dvc_pipeline/`{% endif %}).
+
+## Temp-Only Filesystem Write Guard (`conftest.py`)
+
+During `pytest` execution, `tests/conftest.py` installs:
+
+1. **CPython runtime audit hook (`sys.addaudithook`)** blocking any `open()` write, `mkdir`, `remove`, `rename`, `copy`, or `rmtree` outside OS temporary directories (`tmp_path`) and `.pytest_cache`.
+2. **PyArrow Parquet/Feather write wrapper** catching C++ writers that bypass Python's `open` audit event.
+3. **Headless Matplotlib hygiene**: redirects `MPLCONFIGDIR` to a temp directory, forces the `Agg` backend, and closes all open figures after every test.
+
+Attempting to write into `data/` or `results/` from a unit test immediately raises `PermissionError`.
+
+## Running Tests
+
+```bash
+uv run pytest
+```
+{% if use_neuralyzer %}
+Normal `pytest` runs must **never** require the external `DataManagerPipelineRunner` binary; test template rendering, variable expansion, and Parquet post-processing against `tmp_path` fixtures instead.
+{% endif %}

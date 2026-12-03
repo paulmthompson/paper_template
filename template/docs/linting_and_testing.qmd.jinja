@@ -1,0 +1,25 @@
+---
+title: "Linting, Type Checking, and Testing"
+---
+
+## Toolchain
+
+| Tool | Scope | Command |
+| :--- | :--- | :--- |
+| **Ruff (lint)** | Python (`line-length = 100`, NumPy docstrings) | `uv run ruff check` |
+| **Ruff (format)** | Python formatting | `uv run ruff format --check` |
+| **ty** | Static type checking (`[tool.ty.src]`) | `uv run ty check` |
+| **pytest** | Unit tests with temp-only write guard | `uv run pytest` |
+| **Snakefmt** | `Snakefile` and `workflow/**/*.smk` | `uv run snakefmt --check Snakefile workflow/` |
+| **Snakemake lint** | Workflow best-practice recommendations | `uv run snakemake --lint` |
+
+## Pre-Commit Verification Sequence
+
+```bash
+uv run ruff check
+uv run ruff format --check
+uv run ty check
+uv run pytest
+uv run snakefmt --check Snakefile workflow/
+uv run snakemake --dry-run
+```

@@ -1,0 +1,45 @@
+# {{ project_name }}
+
+{{ description }}
+
+## Quick Start
+
+1. **Install Python dependencies with `uv`:**
+   ```bash
+   uv sync
+   ```
+{% if use_external_symlinks %}
+2. **Link external raw and curated data folders** (machine-local; ignored by Git):
+   ```bash
+   uv run python scripts/setup_env.py
+   ```
+{% endif %}
+{% if use_dvc %}
+3. **Generate `params.yaml` from checked-in ledgers and run DVC:**
+   ```bash
+   uv run python dvc_pipeline/build_params.py
+   uv run dvc repro
+   ```
+4. **Run the Snakemake workflow and verification checks:**
+{% else %}
+3. **Run the Snakemake workflow and verification checks:**
+{% endif %}
+   ```bash
+   uv run snakemake --cores all
+   uv run ruff check
+   uv run ty check
+   uv run pytest
+   uv run snakefmt --check Snakefile workflow/
+   ```
+
+## Repository Map
+
+- [data/README.md](data/README.md) — External symlinks, master ledgers, and `data/processed/` Parquet firewall.
+{% if use_dvc or use_neuralyzer %}
+- [dvc_pipeline/README.md](dvc_pipeline/README.md) — `build_params.py`, DVC stages{% if use_neuralyzer %}, and Neuralyzer CLI V2 integration{% endif %}.
+{% endif %}
+- `{{ core_package }}/` — Shared domain logic and `path_manifest.py` (Windows CLI-limit-safe manifests).
+- [figures/README.md](figures/README.md) — Layer 1 pure Matplotlib plotting library and shared styles.
+- [workflow/README.md](workflow/README.md) — Layer 2 component adapters, Layer 3 figure stitchers, and Snakemake rules.
+- [tests/README.md](tests/README.md) — Unit tests and the `conftest.py` temp-only write guard.
+- [AGENTS.md](AGENTS.md) — Concise rules and verification commands for contributors and AI agents.

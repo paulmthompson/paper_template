@@ -1,0 +1,30 @@
+---
+title: "Cross-Platform Notes (Windows, WSL, & Linux)"
+---
+
+## 1. Windows Command-Line Length Limits (`--manifest`)
+
+On Windows, `cmd.exe` enforces a hard **8,191-character** limit on `CreateProcess` command strings. Passing hundreds of Snakemake `{input}` paths directly on a `shell:` line fails on Windows even when it works on Linux.
+
+### Standard Manifest Pattern
+
+Every generated repository includes `<core_package>/path_manifest.py` with `write_paths_to_line_manifest` and `load_paths_from_line_manifest`. For any aggregation rule that may consume dozens or hundreds of input files:
+
+1. Use a Snakemake `run:` block instead of expanding `{input}` into a long `shell:` argv.
+2. Write the paths one per line to a temporary UTF-8 manifest file next to the output via `write_paths_to_line_manifest(input, manifest_path)`.
+3. Invoke your Python CLI with `--manifest <file>` (short argv).
+4. Load the paths inside the CLI with `load_paths_from_line_manifest(args.manifest)`.
+5. Unlink the temporary manifest after success.
+
+Also prefer aggregate Snakemake targets (`all`, `all_diagnostics`, `all_exploratory`) over listing hundreds of target paths on the command line.
+
+## 2. Symlinks vs. Windows Directory Junctions (`scripts/setup_env.py`)
+
+Creating standard symbolic links on Windows can require Developer Mode or administrator privileges. `scripts/setup_env.py` handles this transparently:
+
+- On Linux, macOS, and WSL, it creates standard directory symlinks (`os.symlink(..., target_is_directory=True)`).
+- On Windows, if `os.symlink` raises `OSError`, it falls back automatically to an NTFS directory junction (`cmd /c mklink /J <link> <target>`), which requires no elevated permissions.
+
+## 3. WSL Font Registration for Vector PDFs
+
+Linux and WSL installations often lack Microsoft Arial TTFs by default, causing Matplotlib to silently fall back to DejaVu Sans with different text widths. `figures/styles/figure_style.py` detects WSL automatically (`_ensure_arial_registered()`), registers `/mnt/c/Windows/Fonts/arial*.ttf` when present, and falls back gracefully to Liberation Sans Narrow / Liberation Sans / DejaVu Sans on pure Linux machines.

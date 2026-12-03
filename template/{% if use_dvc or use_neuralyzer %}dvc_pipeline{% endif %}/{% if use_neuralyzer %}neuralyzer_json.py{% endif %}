@@ -1,0 +1,239 @@
+"""Render checked-in Neuralyzer V2 JSON templates and resolve the native runner CLI."""
+
+from __future__ import annotations
+
+import copy
+import json
+import os
+import re
+import shutil
+import subprocess
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+_VARIABLE_PATTERN = re.compile(r"\$\{([^}]+)\}")
+_RUNNER_NAMES = ("DataManagerPipelineRunner", "DataManagerPipelineRunner.exe")
+
+
+@dataclass(frozen=True)
+class NeuralyzerContext:
+    """Session and path metadata used to render a Neuralyzer JSON pipeline.
+
+    Parameters
+    ----------
+    repo_root
+        Repository root directory, exposed as ``${repo_root}``.
+    output_dir
+        Target output directory, exposed as ``${neuralyzer_output_dir}``.
+    variables
+        Additional session- or project-specific template variables (for example
+        ``experiment``, ``animal``, ``session``).
+    """
+
+    repo_root: Path
+    output_dir: Path
+    variables: Mapping[str, str | int | float] = field(default_factory=dict)
+
+
+def _expand_variables(
+    value: Any,
+    variables: Mapping[str, str],
+    *,
+    strict: bool,
+) -> Any:
+    """Recursively expand ``${name}`` placeholders in JSON-compatible structures."""
+    if isinstance(value, str):
+
+        def _replace(match: re.Match[str]) -> str:
+            key = match.group(1)
+            if key in variables:
+                return variables[key]
+            if strict:
+                msg = f"Unresolved Neuralyzer template variable: ${{{key}}}"
+                raise ValueError(msg)
+            return match.group(0)
+
+        return _VARIABLE_PATTERN.sub(_replace, value)
+    if isinstance(value, list):
+        return [_expand_variables(item, variables, strict=strict) for item in value]
+    if isinstance(value, dict):
+        return {
+            key: _expand_variables(item, variables, strict=strict) for key, item in value.items()
+        }
+    return value
+
+
+def render_pipeline(
+    template_path: str | Path,
+    context: NeuralyzerContext,
+    *,
+    extra_commands: Sequence[dict[str, Any]] = (),
+    extra_saves: Sequence[dict[str, Any]] = (),
+    strict: bool = True,
+) -> dict[str, Any]:
+    """Render a checked-in Neuralyzer V2 JSON template with context variables.
+
+    Parameters
+    ----------
+    template_path
+        Path to a checked-in Neuralyzer JSON template under
+        ``dvc_pipeline/neuralyzer_templates/``.
+    context
+        Repository, output, and session variables.
+    extra_commands
+        Optional V2 command dictionaries appended after template ``commands``.
+    extra_saves
+        Optional save dictionaries appended after template ``saves``.
+    strict
+        When ``True``, raise ``ValueError`` if any ``${...}`` placeholder remains
+        unresolved after variable expansion.
+
+    Returns
+    -------
+    dict[str, Any]
+        Fully expanded JSON object ready to serialize for Neuralyzer.
+    """
+    template_file = Path(template_path)
+    with template_file.open("r", encoding="utf-8") as stream:
+        template = json.load(stream)
+    if not isinstance(template, dict):
+        msg = f"Neuralyzer template must be a JSON object: {template_file}"
+        raise ValueError(msg)
+
+    rendered: dict[str, Any] = copy.deepcopy(template)
+    raw_template_vars = rendered.get("variables") or {}
+    if not isinstance(raw_template_vars, dict):
+        msg = f"Neuralyzer template 'variables' must be a mapping: {template_file}"
+        raise ValueError(msg)
+
+    merged_vars: dict[str, str] = {str(k): str(v) for k, v in raw_template_vars.items()}
+    merged_vars.update(
+        {
+            "repo_root": context.repo_root.resolve().as_posix(),
+            "neuralyzer_output_dir": context.output_dir.resolve().as_posix(),
+            **{str(k): str(v) for k, v in context.variables.items()},
+        }
+    )
+    rendered["variables"] = merged_vars
+
+    commands = list(rendered.get("commands") or [])
+    commands.extend(copy.deepcopy(list(extra_commands)))
+    rendered["commands"] = commands
+
+    saves = list(rendered.get("saves") or [])
+    saves.extend(copy.deepcopy(list(extra_saves)))
+    rendered["saves"] = saves
+
+    expanded = _expand_variables(rendered, merged_vars, strict=strict)
+    if not isinstance(expanded, dict):
+        msg = "Rendered Neuralyzer pipeline must be a JSON object"
+        raise TypeError(msg)
+    return expanded
+
+
+def expected_output_paths(rendered: Mapping[str, Any]) -> list[Path]:
+    """Return output file paths declared under ``saves`` in rendered JSON.
+
+    Parameters
+    ----------
+    rendered
+        Rendered pipeline mapping produced by :func:`render_pipeline`.
+
+    Returns
+    -------
+    list[pathlib.Path]
+        Declared save paths in order.
+    """
+    saves = rendered.get("saves", [])
+    if not isinstance(saves, list):
+        msg = "Rendered Neuralyzer JSON field 'saves' must be a list"
+        raise ValueError(msg)
+    paths: list[Path] = []
+    for save in saves:
+        if not isinstance(save, dict) or "path" not in save:
+            msg = "Every Neuralyzer save entry must contain a 'path' field"
+            raise ValueError(msg)
+        paths.append(Path(str(save["path"])))
+    return paths
+
+
+def write_rendered_pipeline(
+    rendered: Mapping[str, Any],
+    path: str | Path,
+) -> list[Path]:
+    """Write rendered Neuralyzer JSON and return its declared save paths."""
+    json_path = Path(path)
+    json_path.parent.mkdir(parents=True, exist_ok=True)
+    with json_path.open("w", encoding="utf-8") as stream:
+        json.dump(rendered, stream, indent=4)
+        stream.write("\n")
+    return expected_output_paths(rendered)
+
+
+def resolve_neuralyzer_runner(runner: str | Path | None = None) -> Path:
+    """Resolve the native cross-platform ``DataManagerPipelineRunner`` executable.
+
+    Resolution order:
+    1. Explicit ``runner`` argument.
+    2. ``NEURALYZER_RUNNER`` environment variable.
+    3. ``DataManagerPipelineRunner`` or ``DataManagerPipelineRunner.exe`` on ``PATH``.
+    """
+    candidates: list[str | Path] = []
+    if runner is not None:
+        candidates.append(runner)
+    env_runner = os.environ.get("NEURALYZER_RUNNER")
+    if env_runner:
+        candidates.append(env_runner)
+
+    for candidate in candidates:
+        path = Path(candidate)
+        if path.is_file():
+            return path
+        msg = f"Neuralyzer runner does not exist: {path}"
+        raise FileNotFoundError(msg)
+
+    for name in _RUNNER_NAMES:
+        from_path = shutil.which(name)
+        if from_path is not None:
+            return Path(from_path)
+
+    msg = (
+        "Could not find DataManagerPipelineRunner on PATH. "
+        "Set NEURALYZER_RUNNER or pass --neuralyzer-runner."
+    )
+    raise FileNotFoundError(msg)
+
+
+def run_neuralyzer_pipeline(
+    rendered_json_path: str | Path,
+    *,
+    runner: str | Path | None = None,
+    dry_run: bool = False,
+) -> list[str]:
+    """Invoke ``DataManagerPipelineRunner`` on a rendered JSON pipeline file.
+
+    Parameters
+    ----------
+    rendered_json_path
+        Path to the rendered Neuralyzer JSON file.
+    runner
+        Optional explicit binary override.
+    dry_run
+        When ``True``, return the command argv without executing the binary.
+
+    Returns
+    -------
+    list[str]
+        Executed (or planned) command argv.
+    """
+    json_path = Path(rendered_json_path).resolve()
+    if dry_run:
+        runner_str = str(runner) if runner is not None else "DataManagerPipelineRunner"
+        return [runner_str, "--pipeline", str(json_path)]
+
+    resolved_runner = resolve_neuralyzer_runner(runner)
+    cmd = [str(resolved_runner), "--pipeline", str(json_path)]
+    subprocess.run(cmd, check=True)
+    return cmd

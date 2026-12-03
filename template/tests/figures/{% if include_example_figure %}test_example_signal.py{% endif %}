@@ -1,0 +1,56 @@
+"""Unit tests for the Layer 1 example_signal plotting component."""
+
+from __future__ import annotations
+
+import numpy as np
+from matplotlib.figure import Figure
+from matplotlib.gridspec import GridSpec
+
+from figures.example_signal.draw import ExampleSignalData, draw_example_signal
+from figures.example_signal.options import ExampleSignalOptions
+from figures.styles.figure_style import DiagnosticsOverlayOptions, FigureStyleOptions
+
+
+def _sample_data() -> ExampleSignalData:
+    time_s = np.linspace(0.0, 1.0, 50, dtype=np.float64)
+    amplitude = np.sin(2.0 * np.pi * time_s).astype(np.float64)
+    return ExampleSignalData(
+        time_s=time_s,
+        amplitude=amplitude,
+        dataset_name="unit_test_session",
+        sample_count=12,
+    )
+
+
+def test_draw_example_signal_without_diagnostics() -> None:
+    fig = Figure(figsize=(3.0, 2.0))
+    gs = GridSpec(1, 1, figure=fig)
+    ax = draw_example_signal(
+        fig,
+        gs[0, 0],
+        _sample_data(),
+        ExampleSignalOptions(title="Clean Panel"),
+        FigureStyleOptions(),
+    )
+    assert len(ax.lines) == 1
+    assert len(ax.texts) == 0
+
+
+def test_draw_example_signal_with_diagnostics_overlay() -> None:
+    fig = Figure(figsize=(3.0, 2.0))
+    gs = GridSpec(1, 1, figure=fig)
+    options = ExampleSignalOptions(
+        diagnostics=DiagnosticsOverlayOptions(
+            enabled=True,
+            display_data_names=True,
+            display_sample_sizes=True,
+            display_summary_values=True,
+        ),
+    )
+    ax = draw_example_signal(fig, gs[0, 0], _sample_data(), options, FigureStyleOptions())
+
+    assert len(ax.texts) == 1
+    badge = ax.texts[0].get_text()
+    assert "unit_test_session" in badge
+    assert "n = 12" in badge
+    assert "peak=" in badge

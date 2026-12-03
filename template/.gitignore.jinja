@@ -1,0 +1,44 @@
+# Python / uv
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+.ruff_cache/
+.pytest_cache/
+
+# Editors / IDEs
+.vscode/
+.idea/
+.Rproj.user/
+**/.ipynb_checkpoints/
+
+# Snakemake & generated analysis outputs
+.snakemake/
+results/
+**/plots/
+
+# Data firewall & external symlinks
+data/processed/
+{% if use_external_symlinks %}
+data/external/*
+!data/external/.gitkeep
+{% endif %}
+{% if use_dvc %}
+params.yaml
+{% endif %}
+# Raw binary / media / compiled exports
+**/*.yuv
+**/*.jld2
+**/*.mat
+**/*.wav
+**/*.mp4
+**/*.pdf
+**/*.svg
+**/*.exe
+
+# Quarto rendered outputs
+docs/_site/
+docs/*_files/
+docs/*.html

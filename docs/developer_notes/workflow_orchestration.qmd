@@ -1,0 +1,38 @@
+---
+title: "Workflow Orchestration: Snakemake & DVC"
+---
+
+## Choosing Between Snakemake-Only and DVC + Snakemake
+
+New repositories generated from `paper_template` default to **Snakemake-only** (`use_dvc: false`) and opt into **DVC + Snakemake** (`use_dvc: true`) when data scale or cloud curation warrants a dedicated hash-based ingestion layer.
+
+| Criterion | Snakemake-Only *(Default)* | DVC + Snakemake *(Opt-in)* |
+| :--- | :--- | :--- |
+| **Best for** | New repos, modeling/simulation (`optopatcher`), small or immutable inputs | Multi-animal datasets with large mutable Google Drive files (>10–100 MB) or shared precomputed caches (`trigeminal-analysis`, `pump_model`) |
+| **Change detection** | Snakemake 9 `--rerun-triggers` (`mtime`, `params`, `input`, `software-env`, `code`), `--max-checksum-file-size` (default 1 MB), and `ancient()` for huge immutable raw binaries | Fast local MD5 state DB (`inode`/`size`/`mtime` → MD5) preventing false rebuilds when cloud sync updates file timestamps without changing bytes |
+| **Data provenance & sharing** | Local `.snakemake/metadata/` (git-ignored) | Git-tracked `dvc.lock` MD5 hashes + optional `dvc push`/`dvc pull` so collaborators can fetch cached tables without attaching raw local drives |
+| **Operational overhead** | One DAG, one command (`uv run snakemake`) | Two orchestrators (`build_params.py` → `dvc repro` → `snakemake`) |
+
+## Snakemake 9 Change-Detection Controls
+
+Configure default settings in `workflow/profiles/default/config.yaml`:
+
+- **`rerun-triggers`:** Choose any subset of `{mtime, params, input, software-env, code}`.
+- **`max-checksum-file-size`:** Default `1000000` (1 MB). Files below this threshold are content-hashed so timestamp-only touches do not trigger downstream jobs; raise it (e.g., to `50000000`) if you have medium-sized cloud-synced CSVs.
+- **`ancient("path")`:** Wrap huge immutable raw files (such as raw videos or multi-GB DAQ binaries) in `ancient()` inside Snakemake rules so their timestamps are ignored once processed outputs exist.
+
+## Why Cached Intermediate Tables Use Apache Parquet
+
+Both Snakemake-only and DVC + Snakemake workflows store processed intermediate tables in **Apache Parquet** format under `data/processed/` (and analysis caches under `results/`):
+
+- Columnar compression keeps multi-million-row behavioral and spike tables small and fast to read.
+- Both Python (`pandas` / `pyarrow`) and R (`arrow::read_parquet`) read the exact same files with preserved dtypes and schema metadata (such as `sampling_rate_hz` or `time_unit`).
+- Keeping `data/processed/*.parquet` as the boundary means a Snakemake-only repository can migrate heavy ingest rules into `dvc.yaml` later without modifying any downstream analysis or figure code.
+
+## Ledger-to-`params.yaml` Pattern (When Using DVC)
+
+1. Humans edit checked-in CSV ledgers under `data/` (`Pipeline_Status == "Include"`).
+2. `uv run python dvc_pipeline/build_params.py` regenerates git-ignored `params.yaml`:
+   - Digit-leading IDs (such as `'0718_1'`) are quoted automatically so YAML never strips leading zeros or parses them as integers.
+   - Non-ledger keys in an existing `params.yaml` (such as machine-local `rscript` paths) are preserved across regenerations.
+3. Run `uv run dvc repro` to refresh `data/processed/`, then `uv run snakemake --cores all` to rebuild analyses and figures. If upstream column semantics change in `data/processed/`, force-rebuild dependent Snakemake caches with `--forcerun` or `--forceall`.

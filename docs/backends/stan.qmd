@@ -1,0 +1,58 @@
+---
+title: "Stan Backend (Strategy Pattern)"
+---
+
+## Overview
+
+The **Stan** backend builds directly on top of the [R Backend](r.qmd) (`use_stan` requires `use_r`). When comparing multiple Bayesian model specifications—such as different covariates, interactions, or link functions—duplicating fitting, calibration, and diagnostic scripts quickly leads to subtle bugs and drift.
+
+Our lab solves this with a **Strategy Pattern** proven in `trigeminal-analysis`: separate *model-specific math and data preparation* from *shared Snakemake and R orchestration*.
+
+```text
+backends/stan/   # (or models/ in earlier repos such as trigeminal-analysis)
+├── stan_registry.yaml           # Snakemake-only git-tracked registry (NOT in params.yaml)
+├── R/
+│   ├── stan_common.R            # Shared filtering, z-scoring, empty-fit stubs
+│   └── stan_model_registry.R    # get_stan_model_plugin(model_id) loader & cache
+└── <model_id>/
+    ├── model.stan               # Stan program
+    └── model_strategy.R         # Defines make_stan_strategy() plugin list
+```
+
+## 1. Decoupled Model Registry (`stan_registry.yaml`)
+
+Keep model definitions and figure-to-model bindings in a git-tracked `stan_registry.yaml`, completely separate from auto-generated `params.yaml`:
+
+```yaml
+diagnostics_model_ids:
+  - example_bernoulli
+
+models:
+  example_bernoulli: backends/stan/example_bernoulli/model.stan
+
+figures:
+  figure_2:
+    model_id: example_bernoulli
+```
+
+## 2. Per-Model Strategy Contract (`model_strategy.R`)
+
+Each model directory provides a `model_strategy.R` defining `make_stan_strategy()`, returning a named list of three functions:
+
+- **`prepare(df)`**: Validates required columns, filters and standardizes covariates, and returns `list(stan_data = ..., row_index = ..., n_obs = ...)` plus any scaled vectors needed for linear-predictor reconstruction.
+  - **Zero-observation safety (`n_obs == 0L`):** Return an empty `stan_data` (`N = 0L`) so `fit_stan_model.R` writes a tagged empty-fit `.rds` stub and empty posterior Parquet without breaking Snakemake cohort runs.
+- **`eta_from_draws(wd, prep)`**: Reconstructs the posterior linear-predictor matrix `(n_draws x n_obs)` from wide posterior draws `wd` and `prep`—reused identically across calibration, diagnostics, and figure panels.
+- **`posterior_variables()`**: Lists the parameter names exported to posterior Parquet files.
+
+`get_stan_model_plugin(model_id)` in `stan_model_registry.R` caches each strategy and sources `model_strategy.R` inside an isolated environment inheriting from `stan_common.R`.
+
+## 3. Snakemake Rules: Single Compile & Cached PSIS-LOO
+
+1. **`compile_stan_model`:** Compiles `model.stan` → executable **once per `model_id`** (`--resources stan_compile=1` prevents parallel compile races across models, especially on Windows).
+2. **`fit_stan_model`:** Depends on the compiled executable, calls `cmdstan_model(stan_path)` (avoid `compile = FALSE` in CmdStanR 0.9+), and caches both `model_fit.rds` and posterior draws Parquet under `results/models/session_level/<model_id>/...`.
+3. **`stan_calibration`:** Runs `fit$loo(save_psis = TRUE)` **once**, writes binned calibration CSVs, and saves `stan_loo.rds` (storing both the `loo` object and per-trial `ploo`).
+4. **`stan_diagnostics`:** Consumes `stan_loo.rds` without recomputing PSIS-LOO, loads the matching `model_strategy.R` plugin to reconstruct $\eta$, and writes `stan_diagnostics_report.pdf` + `summary.txt` ($n_{\text{eff}}$, $\hat{R}$, LOO metrics). An opt-in `all_diagnostics` target builds cohort diagnostic binders on demand without slowing `rule all`.
+
+## 4. Fast `testthat` Unit Tests (No CmdStan Compile)
+
+`testthat::test_dir("tests/r/testthat")` exercises `stan_common.R`, `stan_model_registry.R`, and every `model_strategy.R` (`prepare`, `eta_from_draws`, `posterior_variables`, and `n_obs == 0L` edge cases) in seconds without compiling CmdStan.

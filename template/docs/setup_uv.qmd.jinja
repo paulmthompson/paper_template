@@ -1,0 +1,38 @@
+---
+title: "Environment Setup with uv"
+---
+
+## Overview
+
+`{{ project_name }}` uses [**uv**](https://docs.astral.sh/uv/) for fast, reproducible Python dependency management pinned via `pyproject.toml` and `uv.lock`.
+
+## First-Time Setup
+
+From the repository root:
+
+```bash
+uv sync
+```
+
+This creates `.venv/` and installs both runtime dependencies (NumPy, SciPy, Pandas, PyArrow, Matplotlib, Pydantic, Snakemake{% if use_dvc %}, DVC{% endif %}) and the `dev` group (`pytest`, `ruff`, `ty`, `snakefmt`).
+
+{% if use_external_symlinks %}
+Next, create machine-local symlinks for external raw and curated data:
+
+```bash
+uv run python scripts/setup_env.py
+```
+
+{% endif %}
+## Daily Commands
+
+Always invoke repository tools through `uv run` so every command uses the locked `.venv/`:
+
+```bash
+uv run snakemake --cores all
+{% if use_dvc %}
+uv run python dvc_pipeline/build_params.py
+uv run dvc repro
+{% endif %}
+uv run pytest
+```

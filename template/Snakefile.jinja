@@ -1,0 +1,24 @@
+# Top-level Snakemake workflow for {{ project_name }}
+{% if use_dvc %}
+
+
+configfile: "params.yaml"
+{% endif %}
+{% if include_example_figure %}
+
+
+include: "workflow/figures/components/example_signal/component.smk"
+include: "workflow/figures/example_figure/example_figure.smk"
+{% endif %}
+
+
+rule all:
+    default_target: True
+    {% if include_example_figure %}
+    input:
+        "results/figures/components/example_signal.pdf",
+        "results/figures/example_figure/example_figure.pdf",
+    {% else %}
+    input:
+        [],
+    {% endif %}

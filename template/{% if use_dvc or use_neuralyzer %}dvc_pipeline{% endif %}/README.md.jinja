@@ -1,0 +1,49 @@
+# `dvc_pipeline/` — Data Ingestion, Ledger Sync,{% if use_neuralyzer %} & Neuralyzer CLI{% endif %}
+
+This directory owns reproducible raw/curated data preprocessing that populates the local **Parquet firewall** under `data/processed/`.
+
+{% if use_dvc %}
+## Ledger-to-`params.yaml` (`build_params.py`)
+
+- Checked-in CSV ledgers under `data/` (starting with `data/sessions.csv`) are the Single Source of Truth for included sessions (`Pipeline_Status == "Include"`).
+- Run `uv run python dvc_pipeline/build_params.py` to regenerate git-ignored `params.yaml`.
+- Digit-leading IDs (such as `'0718_1'`) are quoted automatically so YAML never strips leading zeros or parses them as integers.
+- Any top-level keys outside `_PRODUCED_PARAM_KEYS` in an existing `params.yaml` are preserved across regenerations.
+- After updating `params.yaml`, run `uv run dvc repro` to refresh `data/processed/`.
+
+{% endif %}
+{% if use_neuralyzer %}
+## Neuralyzer CLI Integration (`neuralyzer_json.py`)
+
+Neuralyzer (`DataManagerPipelineRunner`) remains the source of truth for its own load, transform, and save routines. This repository owns reproducible orchestration, template rendering, and tabular Parquet post-processing.
+
+### Binary Discovery (Native Cross-Platform)
+
+`resolve_neuralyzer_runner()` locates the native `DataManagerPipelineRunner` binary in this order:
+
+1. Explicit `--neuralyzer-runner` CLI argument
+2. `NEURALYZER_RUNNER` environment variable
+3. `DataManagerPipelineRunner` (or `DataManagerPipelineRunner.exe`) on `PATH`
+
+Never hardcode machine-specific binary paths in `dvc.yaml` or Python scripts.
+
+### V2 Command Templates (`neuralyzer_templates/`)
+
+Prefer Neuralyzer V2 `commands` (`RunTransformsV2Pipeline`, `UpsampleTimeFrame`) referencing modular pipeline JSON files under `neuralyzer_templates/pipelines/`:
+
+```text
+dvc_pipeline/
+├── neuralyzer_json.py
+└── neuralyzer_templates/
+    ├── example_pipeline_template.json
+    └── pipelines/
+        └── example_transform.json
+```
+
+### Ephemeral CSVs → Parquet Firewall
+
+1. Render one `rendered_pipeline.json` per session/target into `data/processed/.../neuralyzer/`.
+2. Execute `DataManagerPipelineRunner` to emit ephemeral CSV intermediates.
+3. Post-process CSVs in-process into typed Apache Parquet tables with schema metadata (`time_unit`, sampling rate, etc.), tracking only `rendered_pipeline.json` and the final `.parquet` tables as DVC `outs`.
+4. Keep unit tests under `tests/dvc_pipeline/` independent of the Neuralyzer binary by testing template rendering, variable expansion, and Parquet post-processing against `tmp_path`.
+{% endif %}

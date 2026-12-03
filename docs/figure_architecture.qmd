@@ -1,0 +1,84 @@
+---
+title: "Figure Architecture"
+---
+
+## Overview
+
+Manuscript figures go through dozens of revisions—adjusting font sizes, rearranging panels, swapping example animals, or checking sample sizes. To keep those edits fast and safe, figure code is organized into **three clean layers**:
+
+1. **Drawing (`figures/`):** *"Given numbers in memory, how do I draw this panel?"*
+2. **Data loading (`workflow/figures/components/`):** *"Where in this repository do I load the data for this panel?"*
+3. **Figure layout (`workflow/figures/<figure_id>/`):** *"How do I arrange panels A, B, C... into a finished figure?"*
+
+```text
+figures/                                   # Layer 1: Pure plotting (repo-agnostic)
+├── styles/figure_style.py                 #   Shared fonts, ticks, spines, diagnostic flags
+└── <component_name>/
+    ├── options.py                         #   Display options (colors, labels, limits)
+    └── draw.py                            #   Data structure + draw_*(fig, SubplotSpec, ...)
+
+workflow/figures/
+├── components/<component_name>/           # Layer 2: Data adapter & standalone panel PDF
+│   ├── load_data.py                       #   Loads cached repo data -> Layer 1 inputs
+│   ├── driver.py                          #   Renders just this one panel for quick iteration
+│   └── component.smk                      #   Workflow rule -> results/figures/components/<name>.pdf
+└── <figure_id>/                           # Layer 3: Multi-panel manuscript figure
+    ├── figure_options.yaml                #   Style, diagnostic overlays, examples, & layout
+    ├── stitch.py                          #   Composes panels on a Matplotlib GridSpec
+    └── <figure_id>.smk                    #   Workflow rule -> results/figures/<figure_id>/
+```
+
+## Why This Separation Helps
+
+- **Fast single-panel iteration:** Every component can render its own standalone PDF (`results/figures/components/<name>.pdf`) without rebuilding the entire manuscript figure.
+- **No copy-pasted plotting code:** Standalone panels and final stitched manuscript figures call the exact same drawing function (`draw_*(fig, parent_spec, data, options, style)`).
+- **Easy rearrangement:** Moving a panel from Figure 1 to a Supplemental Figure only touches a YAML layout file—never the underlying plotting or analysis code.
+- **Publication-ready PDFs:** Shared styling automatically configures editable TrueType text (`pdf.fonttype = 42`) for Illustrator/Inkscape and rasterizes dense heatmaps so multi-panel PDFs stay lightweight.
+
+## Modular `figure_options.yaml`
+
+Each multi-panel figure keeps its configuration in a single readable YAML file (`workflow/figures/<figure_id>/figure_options.yaml`) split into clear sections:
+
+```yaml
+style:
+  tick_labelsize: 6.5
+  tick_length: 3.0
+  spine_linewidth: 0.75
+
+diagnostics:
+  enabled: false          # Flip to true during figure development
+  display_data_names: true
+  display_sample_sizes: true
+  display_summary_values: true
+
+examples:
+  baseline: { ... }
+
+plot_defaults:
+  example_signal: { ... }
+
+layout:
+  panels:
+    - label: A
+      component: example_signal
+      example: baseline
+```
+
+### Option Override Order
+
+When combining defaults with panel-specific tweaks, options resolve from most general to most specific:
+
+1. Component defaults (`figures/<component>/options.py`)
+2. Figure-wide component defaults (`plot_defaults.<component>`)
+3. Named example overrides (`examples.<name>.overrides`)
+4. Specific panel-cell overrides (`layout.panels[].overrides`)
+
+## Diagnostics Overlays
+
+While developing a figure, it is hugely helpful to display metadata directly on panels—such as session IDs, trial counts (`n`), or summary values—so you can visually verify what is being plotted.
+
+Rather than maintaining separate "debug plotting scripts", our components support optional **diagnostics overlays** controlled by the `diagnostics:` block in `figure_options.yaml`:
+
+- Flip `diagnostics.enabled: true` at the top of `figure_options.yaml` to turn overlays on across every panel in the figure.
+- Any individual panel can inherit the top-level setting (leave unset or `null`) or explicitly set `true`/`false` to silence one crowded panel without affecting the rest of the figure.
+- Set `diagnostics.enabled: false` to produce clean publication figures from the exact same code.

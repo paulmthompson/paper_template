@@ -1,0 +1,30 @@
+---
+title: "Testing, Linting, & Code Quality"
+---
+
+## Standardized Python & Workflow Toolchain
+
+All repositories generated from `paper_template` share the same quality configuration in `pyproject.toml`:
+
+| Tool | Configuration | Command |
+| :--- | :--- | :--- |
+| **uv** | Python `>=3.13`, `uv.lock`, `[tool.uv] package = false` | `uv sync` / `uv run ...` |
+| **Ruff (lint)** | `line-length = 100`, NumPy docstrings (`D`), rules `E, F, I, UP, B, C4, PIE, SIM, PERF, NPY, PT, RUF, D` | `uv run ruff check` |
+| **Ruff (format)** | Matches `line-length = 100` | `uv run ruff format --check` |
+| **ty** | Static type checking over active Python trees (`[tool.ty.src]`) | `uv run ty check` |
+| **pytest** | `testpaths = ["tests"]`, `pythonpath = ["."]`, temp-only write guard | `uv run pytest` |
+| **Snakefmt** | Formats `Snakefile` and `workflow/**/*.smk` | `uv run snakefmt --check Snakefile workflow/` |
+| **Snakemake lint** | Built-in workflow best-practice checks | `uv run snakemake --lint` |
+
+## Temp-Only Filesystem Write Guard (`tests/conftest.py`)
+
+To guarantee that unit tests can never accidentally overwrite or delete real experimental data (`data/`) or cached analyses (`results/`), `tests/conftest.py` installs three protections automatically for every `pytest` session:
+
+1. **CPython audit hook (`sys.addaudithook`):** Intercepts `open()` writes, `mkdir`, `remove`, `unlink`, `rename`, `replace`, `copyfile`, `copytree`, and `rmtree`, raising `PermissionError` for any target outside OS temporary directories (`tmp_path`), `.pytest_cache` (including pytest 9 atomic `pytest-cache-files-*` staging directories), or `__pycache__`.
+2. **PyArrow writer wrappers:** Guards `pyarrow.parquet.write_table`, `ParquetWriter`, and `pyarrow.feather.write_feather` because PyArrow's C++ I/O layer bypasses Python's `open` audit event.
+3. **Headless Matplotlib teardown:** Redirects `MPLCONFIGDIR` to a temp folder, forces the `Agg` backend, and closes all open figures after every test.
+
+## Copier Template Hygiene
+
+- Machine-local paths (`local_data_dir`, `gdrive_data_dir`) use `secret: true` in `copier.yml` so they are never committed to `.copier-answers.yml`.
+- Project-owned starter files (`/README.md`, `/dvc.yaml`, `/data/sessions.csv`) sit in `_skip_if_exists` so `uvx copier update --trust` updates shared infrastructure (`tests/conftest.py`, `figures/styles/figure_style.py`, `scripts/setup_env.py`, section `README.md`s) without overwriting project work.

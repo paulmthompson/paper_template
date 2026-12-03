@@ -1,0 +1,36 @@
+---
+title: "Subshell Conda Environment Isolation"
+---
+
+## Why Isolate Conda from `uv`?
+
+Some external scientific tools—such as **MOOSE**, DeepLabCut, or specialized C++/MPI toolchains—require a dedicated Conda environment. Leaving `conda activate <env>` active in your parent shell frequently conflicts with `uv`, Python `PATH` resolution, or shared library lookups (`LD_LIBRARY_PATH`).
+
+Instead, keep your interactive shell clean (running `uv run snakemake ...`, `uv run pytest`, `uv run ruff check`) and activate Conda **only inside a short-lived child subshell** via a small wrapper script under `scripts/`.
+
+## Reusable Wrapper Template (`scripts/in_<env>_env.sh`)
+
+```bash
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Allow machine-local overrides via environment variables
+if [[ -z "${CONDA_BASE:-}" ]]; then
+  CONDA_BASE="$(conda info --base)"
+fi
+
+# Temporarily relax nounset (-u): conda/MOOSE activation hooks often
+# reference unset backup variables (e.g., CONDA_BACKUP_*)
+set +u
+source "${CONDA_BASE}/etc/profile.d/conda.sh"
+conda activate "${TARGET_CONDA_ENV:-moose}"
+set -u
+
+exec "$@"
+```
+
+## Key Details
+
+- **`set +u` around `conda activate`:** Many Conda activation scripts read unset `CONDA_BACKUP_*` variables, which would otherwise abort under `set -u`.
+- **`exec "$@"`:** Replaces the wrapper shell process with the target command so exit codes, stdout/stderr, and signals propagate cleanly to Snakemake or the terminal.
+- **Snakemake integration:** Rules that invoke a conda-bound binary simply prefix their `shell:` command with `./scripts/in_<env>_env.sh ...`, keeping the rest of the workflow in the locked `uv` environment.

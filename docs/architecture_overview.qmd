@@ -1,0 +1,65 @@
+---
+title: "Architecture Overview"
+---
+
+## Why Repositories Are Organized This Way
+
+A scientific publication repository connects raw experimental recordings to every statistic and figure in a paper. Our lab uses a shared folder structure and workflow conventions so that:
+
+- Any lab member can run the same analysis on their own computer without editing file paths.
+- Manual curation (such as spike sorting or behavior labeling) can continue in shared folders while figures stay reproducible.
+- Every figure panel can be traced back to the exact data and code that produced it.
+
+## 1. Two Kinds of Experimental Data
+
+Experimental files are split into two categories based on how often they change and where they live:
+
+1. **Raw, unchanging recordings (`data/external/local/`):** Large files produced directly by an acquisition system (such as raw videos or electrophysiology recordings). These rarely or never change and typically live on a local hard drive or lab server.
+2. **Editable, collaborative data (`data/external/gdrive/`):** Smaller or actively curated files that lab members refine together (such as spike sorting exports, manual behavior annotations, or animal tracking results). These live in a shared, synced location such as Google Drive.
+
+Rather than copying gigabytes of data into the code repository—or hardcoding personal paths like `C:/Users/...` inside scripts—each person runs a one-time setup command (`uv run python scripts/setup_env.py`) that creates folder links (symlinks) inside `data/external/` pointing to where those folders live on their own machine.
+
+## 2. One Experiment Spreadsheet
+
+Each experiment uses a single spreadsheet (`data/sessions.csv` or experiment-specific CSVs) to record which animals and sessions belong in the study along with key metadata (such as genotype, rig configuration, or camera orientation).
+
+To include or exclude a session across the entire project, you update that one table (`Pipeline_Status == "Include"`). Analysis and plotting scripts read from this central list rather than duplicating animal lists across multiple files.
+
+## 3. Fast Local Caching of Intermediate Results
+
+Reading huge raw recordings from scratch every time you adjust a plot or statistical model would be painfully slow. Instead, preprocessing steps convert raw and curated inputs into compact, fast-to-read intermediate tables cached locally inside the repository (`data/processed/` and `results/`).
+
+Because these cached files live locally and are regenerated automatically when upstream data changes, statistical analyses and figure iterations stay fast and isolated from background cloud-syncing hiccups.
+
+## 4. Automated Workflow Management
+
+This repository uses **workflow management software** (specifically **Snakemake**, and optionally **DVC** for projects with large shared datasets) to connect data preprocessing, statistical analysis, and figure generation into a reproducible pipeline.
+
+Instead of remembering which 10 scripts to run in what order after curating a new recording, the workflow tool automatically tracks which intermediate results and figures depend on which files, and re-runs only the steps that need updating.
+
+*(For guidance on when to use Snakemake alone vs. combining DVC and Snakemake, see [Workflow Orchestration](developer_notes/workflow_orchestration.qmd).)*
+
+## 5. Figure-Driven Development
+
+Rather than trying to design an entire analysis pipeline abstractly before making a single plot, we build repositories **one figure panel at a time**:
+
+1. **Start with a single example:** Get one representative session from raw/curated data all the way to a clean example panel.
+2. **Scale to group data:** Expand the pipeline across animals and sessions, adding metadata normalization and statistical models as needed.
+3. **Add features on demand:** When a figure needs a new measurement, add that calculation to the preprocessing step so every downstream analysis and figure can reuse it.
+
+See [Figure Architecture](figure_architecture.qmd) for how individual panels and multi-panel manuscript figures are structured.
+
+## 6. External Analysis Tools (Backends)
+
+Many projects rely on specialized external software alongside Python—for example **Neuralyzer** for behavioral/kinematic extraction, **R** and **Stan** for Bayesian modeling, or **MOOSE** for biophysical simulations. Each external tool plugs into the pipeline using a consistent set of conventions documented under [External Backends](backends/index.qmd).
+
+## 7. Reproducible Setup & Safety Checks
+
+- **One-command software setup:** Python packages are managed with `uv` (`uv sync`), ensuring everyone runs the exact same package versions.
+- **Guarded automated tests:** Code tests run in isolated temporary directories and are automatically prevented from modifying or deleting anything in `data/` or `results/`.
+
+## Where to Go Next
+
+- [Figure Architecture](figure_architecture.qmd) — How standalone panels and multi-panel manuscript figures are organized.
+- [External Backends](backends/index.qmd) — Best practices for Neuralyzer, R, Stan, and MOOSE.
+- [Developer Notes](developer_notes/workflow_orchestration.qmd) — Technical details for pipeline maintainers (DVC vs. Snakemake, cross-platform tips, conda isolation, linting/testing).

@@ -1,0 +1,2 @@
+Experiment,Animal,Session,Pipeline_Status,Notes
+DEMO,M001,0101_1,Exclude,Replace with real sessions and set Pipeline_Status to Include

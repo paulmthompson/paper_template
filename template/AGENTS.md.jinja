@@ -1,0 +1,66 @@
+# AGENTS.md — Repository Conventions & Workflow Architecture
+
+## 1. Three-Layer Figure Architecture
+
+All figure code enforces a strict three-layer separation between **pure plotting**, **repository-specific data loading**, and **multi-panel figure composition**:
+
+```text
+figures/                                   # Layer 1: Pure plotting library (repo-agnostic)
+├── styles/figure_style.py                 #   FigureStyleOptions, DiagnosticsOverlayOptions, helpers
+└── <component_name>/
+    ├── options.py                         #   Pydantic display options
+    └── draw.py                            #   Typed data dataclass + draw_*(fig, SubplotSpec, ...)
+
+workflow/figures/
+├── components/<component_name>/           # Layer 2: Repo data adapter & standalone panel target
+│   ├── load_data.py                       #   Repo Parquet/CSV -> Layer 1 dataclasses
+│   ├── driver.py                          #   CLI rendering standalone panel PDF
+│   └── component.smk                      #   Snakemake rule for standalone panel PDF
+└── <figure_id>/                           # Layer 3: Manuscript/supplemental figure stitcher
+    ├── figure_options.yaml                #   Git-tracked style, diagnostics, examples, layout
+    ├── stitch.py                          #   Composes panels via nested Matplotlib GridSpec
+    └── <figure_id>.smk                    #   Snakemake rule -> results/figures/<figure_id>/
+```
+
+- **Layer 1 (`figures/`):** Pure Matplotlib rendering from dataclasses / NumPy arrays and Pydantic options. **Never** import from `workflow/` or hardcode `data/` or `results/` paths. Accept `(fig, parent_spec, data, options, style)` so the exact same function renders both standalone component PDFs and stitched multi-panel figures. Keep `pdf.fonttype = 42` and set `rasterized=True` on dense heatmaps/meshes.
+- **Layer 2 (`workflow/figures/components/<name>/`):** Bridges `data/processed/` or `results/` artifacts to Layer 1 dataclasses and renders standalone component PDFs via `uv run python -m workflow.figures.components.<name>.driver`.
+- **Layer 3 (`workflow/figures/<fig_id>/`):** Composes panels via nested `GridSpec` / `GridSpecFromSubplotSpec`, resolving options from `figure_options.yaml` (`component defaults` -> `plot_defaults` -> `example` -> `layout cell`), including figure-wide `style` and `diagnostics` overlay inheritance (`null` inherits top-level setting; explicit `true`/`false` overrides locally).
+
+See [figures/README.md](figures/README.md) and [workflow/README.md](workflow/README.md) for full details.
+
+---
+
+## 2. Data Pipeline & Orchestration
+
+- **Parquet Firewall (`data/processed/`):** Raw and curated inputs are converted into local tidy Parquet tables under `data/processed/` before downstream analysis and figure rendering.
+{% if use_external_symlinks %}
+- **External Symlinks (`data/external/`):** Raw local data (`data/external/local/`) and curated cloud data (`data/external/gdrive/`) are symlinked per machine via `uv run python scripts/setup_env.py` and ignored by Git. Never hardcode absolute drive paths.
+{% endif %}
+{% if use_dvc %}
+- **DVC & Ledger SSoT:** Edit checked-in ledger CSVs under `data/` (filtering on `Pipeline_Status == "Include"`), regenerate git-ignored `params.yaml` via `uv run python dvc_pipeline/build_params.py`, then run `uv run dvc repro` before `uv run snakemake --cores all`. Never hand-edit DVC-generated keys in `params.yaml`.
+{% else %}
+- **Snakemake Orchestration:** Snakemake manages both ingest (`data/processed/`) and downstream analysis/figures (`results/`). Use `ancient(...)` for large immutable raw inputs and configure rerun triggers in `workflow/profiles/default/config.yaml`.
+{% endif %}
+{% if use_neuralyzer %}
+- **Neuralyzer CLI:** Neuralyzer templates live in `dvc_pipeline/neuralyzer_templates/` (preferring V2 `commands` + `pipelines/*.json`) and are rendered by `dvc_pipeline/neuralyzer_json.py`. Resolve the native `DataManagerPipelineRunner` binary via `--neuralyzer-runner`, `NEURALYZER_RUNNER`, or `PATH` — never hardcode machine paths. Unit tests must not require the Neuralyzer binary.
+{% endif %}
+- **Windows CLI-Limit Safety:** For Snakemake aggregation rules that consume many input files, write a UTF-8 newline-delimited manifest in a `run:` block and read it with `{{ core_package }}.path_manifest.load_paths_from_line_manifest` instead of passing hundreds of paths on a `shell:` command line.
+
+---
+
+## 3. Environment & Verification Rules
+
+- **Always use `uv run ...`:** Run Python CLIs as modules (`uv run python -m ...`), Snakemake, {% if use_dvc %}DVC, {% endif %}linters, and tests via `uv run`.
+- **Temp-Only Test Write Guard:** `tests/conftest.py` installs a session-wide `sys.addaudithook` + PyArrow write guard blocking writes outside temporary directories (`tmp_path`) and `.pytest_cache`. Never write to `data/` or `results/` from tests.
+- **Required Checks After Python / Workflow Edits:**
+  ```bash
+  uv run ruff check
+  uv run ruff format --check
+  uv run ty check
+  uv run pytest
+  uv run snakefmt --check Snakefile workflow/
+  ```
+- **Snakemake Dry-Run Check:**
+  ```bash
+  uv run snakemake --dry-run
+  ```

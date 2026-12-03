@@ -1,0 +1,68 @@
+"""Unit tests for Neuralyzer V2 JSON rendering and runner discovery."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from dvc_pipeline.neuralyzer_json import (
+    NeuralyzerContext,
+    expected_output_paths,
+    render_pipeline,
+    resolve_neuralyzer_runner,
+    run_neuralyzer_pipeline,
+    write_rendered_pipeline,
+)
+
+
+def test_render_and_write_example_pipeline(tmp_path: Path) -> None:
+    template_path = Path("dvc_pipeline/neuralyzer_templates/example_pipeline_template.json")
+    out_dir = tmp_path / "out"
+    context = NeuralyzerContext(
+        repo_root=tmp_path / "repo",
+        output_dir=out_dir,
+        variables={
+            "experiment": "PUMP",
+            "animal": "M001",
+            "session": "0718_1",
+        },
+    )
+
+    rendered = render_pipeline(template_path, context)
+    assert "${" not in str(rendered["commands"])
+    assert expected_output_paths(rendered) == [out_dir.resolve() / "processed_signal.csv"]
+
+    dest = out_dir / "rendered_pipeline.json"
+    written_outputs = write_rendered_pipeline(rendered, dest)
+    assert dest.is_file()
+    assert written_outputs == [out_dir.resolve() / "processed_signal.csv"]
+
+    dry_cmd = run_neuralyzer_pipeline(dest, dry_run=True)
+    assert dry_cmd[-1] == str(dest.resolve())
+
+
+def test_render_pipeline_raises_on_unresolved_variable(tmp_path: Path) -> None:
+    template_path = Path("dvc_pipeline/neuralyzer_templates/example_pipeline_template.json")
+    context = NeuralyzerContext(repo_root=tmp_path, output_dir=tmp_path / "out")
+
+    with pytest.raises(ValueError, match="Unresolved Neuralyzer template variable"):
+        render_pipeline(template_path, context, strict=True)
+
+
+def test_resolve_neuralyzer_runner_from_explicit_and_env(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake_runner = tmp_path / "DataManagerPipelineRunner"
+    fake_runner.write_text("#!/bin/sh\n", encoding="utf-8")
+
+    assert resolve_neuralyzer_runner(fake_runner) == fake_runner
+
+    monkeypatch.setenv("NEURALYZER_RUNNER", str(fake_runner))
+    assert resolve_neuralyzer_runner() == fake_runner
+
+    monkeypatch.delenv("NEURALYZER_RUNNER")
+    monkeypatch.setattr("dvc_pipeline.neuralyzer_json.shutil.which", lambda _name: None)
+    with pytest.raises(FileNotFoundError, match="DataManagerPipelineRunner"):
+        resolve_neuralyzer_runner()

@@ -1,0 +1,88 @@
+[project]
+name = "{{ project_slug }}"
+version = "0.1.0"
+description = "{{ description }}"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    {% if use_dvc %}
+    "dvc>=3.60.0",
+    {% endif %}
+    "matplotlib>=3.10.0",
+    "numpy>=2.2.0",
+    "pandas>=2.2.0",
+    "pyarrow>=19.0.0",
+    "pydantic>=2.10.0",
+    "pypdf>=5.0.0",
+    "pyyaml>=6.0.2",
+    "scipy>=1.15.0",
+    "snakemake>=9.0.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3.0",
+    "ruff>=0.11.0",
+    "snakefmt>=0.10.0",
+    "ty>=0.0.1a7",
+]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+target-version = "py313"
+line-length = 100
+src = [
+    "{{ core_package }}",
+    "figures",
+    "workflow",
+    "tests",
+    {% if use_dvc or use_neuralyzer %}
+    "dvc_pipeline",
+    {% endif %}
+    {% if use_external_symlinks %}
+    "scripts",
+    {% endif %}
+]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "C4", "PIE", "SIM", "PERF", "NPY", "PT", "RUF", "D"]
+
+[tool.ruff.lint.isort]
+known-first-party = [
+    "{{ core_package }}",
+    "figures",
+    "workflow",
+    {% if use_dvc or use_neuralyzer %}
+    "dvc_pipeline",
+    {% endif %}
+    {% if use_external_symlinks %}
+    "scripts",
+    {% endif %}
+]
+
+[tool.ruff.lint.pydocstyle]
+convention = "numpy"
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**/*.py" = ["D101", "D102", "D103", "D104", "D105", "D107"]
+
+[tool.ty.src]
+include = [
+    "{{ core_package }}",
+    "figures",
+    "workflow",
+    "tests",
+    {% if use_dvc or use_neuralyzer %}
+    "dvc_pipeline",
+    {% endif %}
+    {% if use_external_symlinks %}
+    "scripts",
+    {% endif %}
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = ["--import-mode=importlib"]

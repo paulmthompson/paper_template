@@ -1,0 +1,32 @@
+---
+title: "R Backend"
+---
+
+## Overview
+
+Many projects use R for statistical modeling, mixed-effects models, or specialized biostatistics packages independently of whether they use Stan. Treating **R** as its own base backend keeps general R conventions clean and allows the [Stan Backend](stan.qmd) to build directly on top of it.
+
+*(Planned as a composable `use_r` Copier backend under `backends/r/` in Phase 2.)*
+
+## Discovering `Rscript` Portably
+
+Never hardcode paths like `C:/Program Files/R/R-4.4.0/bin/Rscript.exe` inside a `Snakefile`. Instead, resolve `Rscript` in three steps so Linux, WSL, macOS, and Windows machines all work seamlessly:
+
+1. `RSCRIPT` environment variable (per-invocation override)
+2. `rscript` key in `params.yaml` (preserved automatically when `build_params.py` regenerates session lists)
+3. Default `"Rscript"` on `PATH`
+
+## Data Handoff with Python
+
+- **Inputs from Python:** Read cached Apache Parquet tables from `data/processed/` or `results/` using R's `arrow::read_parquet()`.
+- **Outputs back to Python:** Save tidy summary tables as Parquet/CSV (consumed by Layer 2 Python figure loaders) and full R model objects as `.rds` files under `results/models/`.
+
+## Unit Testing R Helpers (`testthat`)
+
+Keep pure R preprocessing, filtering, and helper logic separate from CLI driver scripts and test them with [`testthat`](https://testthat.r-lib.org/):
+
+```r
+testthat::test_dir("tests/r/testthat")
+```
+
+Run R unit tests alongside Python `pytest` whenever modifying shared R preprocessing code.

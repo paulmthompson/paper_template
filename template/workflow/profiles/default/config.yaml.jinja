@@ -1,0 +1,15 @@
+# Default Snakemake 9 profile for {{ project_name }}
+# Usage: uv run snakemake --profile workflow/profiles/default --cores all
+#
+# Tune rerun-triggers and max-checksum-file-size if cloud-synced inputs update
+# mtime without changing file contents.
+rerun-triggers:
+  - mtime
+  - params
+  - input
+  - software-env
+  - code
+
+# Files smaller than this byte threshold are content-hashed by Snakemake
+# (default: 1000000 = 1 MB). Increase for medium CSVs if needed.
+max-checksum-file-size: 1000000

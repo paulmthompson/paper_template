@@ -1,0 +1,23 @@
+# DVC pipeline definition for {{ project_name }}.
+# Regenerate git-ignored `params.yaml` from `data/sessions.csv` before running:
+#   uv run python dvc_pipeline/build_params.py
+#   uv run dvc repro
+#
+# Example `foreach` stage consuming `params.yaml`:
+#
+# stages:
+#   extract_session_data:
+#     foreach: ${sessions}
+#     do:
+#       cmd: >
+#         uv run python dvc_pipeline/extract_session.py
+#         --experiment ${item.experiment}
+#         --animal ${item.animal}
+#         --session ${item.session}
+#       deps:
+#         - dvc_pipeline/extract_session.py
+#         - data/external/gdrive/${item.experiment}/${item.animal}/${item.session}
+#       outs:
+#         - data/processed/${item.experiment}/${item.animal}/${item.session}/table.parquet
+
+stages: {}

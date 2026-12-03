@@ -1,0 +1,26 @@
+---
+title: "External Backends Overview"
+---
+
+## Composable External Tools
+
+Every paper repository starts with a lightweight **Python (`uv`) + Snakemake** core. When a project needs specialized external software for extraction, statistical modeling, or physical simulation, it opts into one or more **external backends**.
+
+Some backends are independent, while others naturally build on top of a prerequisite backend (for example, `stan` builds on base `r`):
+
+| Backend | Builds On | Primary Use | Guide |
+| :--- | :--- | :--- | :--- |
+| **Neuralyzer** | Core *(DVC or Snakemake)* | Native C++ CLI (`DataManagerPipelineRunner`) for standardized video/kinematic/signal pipelines | [Neuralyzer](neuralyzer.qmd) |
+| **R** | Core | R scripts, `Rscript` discovery, tidyverse/statistical utilities, and `testthat` unit tests | [R](r.qmd) |
+| **Stan** | **R** | Bayesian modeling via CmdStanR using the Strategy Pattern, single-compile rules, and PSIS-LOO diagnostics | [Stan](stan.qmd) |
+| **MOOSE** | Core + Conda Isolation | Finite-element and ray-tracing C++/MPI physics simulations | [MOOSE](moose.qmd) |
+
+## Shared Integration Pattern
+
+Regardless of the tool, every external backend follows five consistent principles:
+
+1. **No hardcoded machine paths or polluted shells:** Discover binaries via CLI flags, environment variables (`NEURALYZER_RUNNER`, `RSCRIPT`), or `PATH`—or isolate conda-bound tools inside a child subshell wrapper ([Subshell Conda Isolation](../developer_notes/conda_isolation.qmd)).
+2. **Version-controlled recipes:** Store tool configurations and model registries in Git separately from auto-generated session lists (`params.yaml`).
+3. **Clear workflow handoff:** Convert native/ephemeral outputs from external tools into compact cached tables or saved model objects (`data/processed/` or `results/`) so downstream Python plotting code stays clean and fast.
+4. **Fast, lightweight unit tests:** Test template rendering, preprocessing logic, and model-data preparation without having to invoke heavy external binaries or recompile C++/Stan code.
+5. **Documented conventions beside the code:** Each enabled backend includes a concise local `README.md` right next to its scripts and templates.
