@@ -26,5 +26,5 @@ To guarantee that unit tests can never accidentally overwrite or delete real exp
 
 ## Copier Template Hygiene
 
-- Machine-local paths (`local_data_dir`, `gdrive_data_dir`) use `secret: true` in `copier.yml` so they are never committed to `.copier-answers.yml`.
+- Machine-local data symlinks (`data/external/{local,gdrive}`) and external binary paths (`.env`) are configured by `scripts/setup_env.py` (with visible typing and filesystem Tab-completion) rather than Copier prompts, so they are never committed to `.copier-answers.yml`.
 - Project-owned starter files (`/README.md`, `/dvc.yaml`, `/data/sessions.csv`) sit in `_skip_if_exists` so `uvx copier update --trust` updates shared infrastructure (`tests/conftest.py`, `figures/styles/figure_style.py`, `scripts/setup_env.py`, section `README.md`s) without overwriting project work.

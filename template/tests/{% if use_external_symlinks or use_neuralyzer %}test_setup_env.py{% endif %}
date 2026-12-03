@@ -1,0 +1,56 @@
+"""Unit tests for ``scripts/setup_env.py`` path normalization, links, and ``.env`` helpers."""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+from scripts.setup_env import (
+    create_directory_link,
+    load_dotenv_file,
+    normalize_user_path,
+    upsert_dotenv_value,
+)
+
+
+def test_normalize_user_path_strips_quotes_and_spaces() -> None:
+    assert normalize_user_path('  "/mnt/g/My Drive/Pump Model"  ') == "/mnt/g/My Drive/Pump Model"
+    assert normalize_user_path("'/tmp/some folder'") == "/tmp/some folder"
+    assert normalize_user_path("   ") == ""
+    if os.name != "nt":
+        assert normalize_user_path(r"/mnt/g/My\ Drive/Pump\ Model") == "/mnt/g/My Drive/Pump Model"
+
+
+def test_dotenv_upsert_and_load_preserves_spaces_and_other_keys(tmp_path: Path) -> None:
+    dotenv_path = tmp_path / ".env"
+    upsert_dotenv_value("OTHER_VAR", "keep_me", dotenv_path=dotenv_path)
+    upsert_dotenv_value(
+        "NEURALYZER_RUNNER",
+        "/opt/My Tools/DataManagerPipelineRunner",
+        dotenv_path=dotenv_path,
+    )
+    upsert_dotenv_value(
+        "NEURALYZER_RUNNER",
+        "/opt/New Tools/DataManagerPipelineRunner",
+        dotenv_path=dotenv_path,
+    )
+
+    loaded = load_dotenv_file(dotenv_path)
+    assert loaded == {
+        "OTHER_VAR": "keep_me",
+        "NEURALYZER_RUNNER": "/opt/New Tools/DataManagerPipelineRunner",
+    }
+
+
+def test_create_directory_link_replaces_existing_link(tmp_path: Path) -> None:
+    target_a = tmp_path / "target a"
+    target_b = tmp_path / "target b"
+    target_a.mkdir()
+    target_b.mkdir()
+    (target_b / "marker.txt").write_text("ok\n", encoding="utf-8")
+
+    link = tmp_path / "external" / "gdrive"
+    create_directory_link(link, target_a)
+    create_directory_link(link, target_b)
+
+    assert (link / "marker.txt").read_text(encoding="utf-8") == "ok\n"

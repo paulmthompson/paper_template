@@ -19,7 +19,7 @@ For local prototyping against an uncommitted working tree:
 uvx copier copy --trust --vcs-ref=HEAD /home/wanglab/Programs/paper_template ./my_paper_repo
 ```
 
-> **Note:** `--trust` is required so Copier can run post-copy setup tasks (`uv sync`, `scripts/setup_env.py`, and optional `dvc init` + `build_params.py`). Machine-local paths (`local_data_dir`, `gdrive_data_dir`) are marked `secret: true` and are **never** written into `.copier-answers.yml`.
+> **Note:** `--trust` is required so Copier can run post-copy setup tasks (`uv sync`, `scripts/setup_env.py`, and optional `dvc init` + `build_params.py`). Machine-local data paths and `.env` tool locations are prompted by `scripts/setup_env.py` (with visible typing, Tab-completion, and quote/space cleanup) rather than Copier, so they are never masked as passwords or committed to `.copier-answers.yml`.
 
 ### Pull Template Updates into an Existing Repository
 

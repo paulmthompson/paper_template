@@ -67,52 +67,23 @@ include_example_figure:
   help: Include a minimal runnable Layer 1->2->3 example_signal component and example_figure?
   default: true
 
-# Machine-local questions marked `secret: true` so Copier never writes personal
-# drive paths into git-tracked `.copier-answers.yml`. Collaborators run
-# `uv run python scripts/setup_env.py` on their own machines.
-local_data_dir:
-  type: str
-  help: Local raw data folder for data/external/local symlink (leave blank to skip for now).
-  default: ""
-  secret: true
-  when: "{{ use_external_symlinks }}"
-
-gdrive_data_dir:
-  type: str
-  help: Synced Google Drive folder for data/external/gdrive symlink (leave blank to skip for now).
-  default: ""
-  secret: true
-  when: "{{ use_external_symlinks }}"
-
-neuralyzer_runner:
-  type: str
-  help: Path to native DataManagerPipelineRunner binary for local .env (leave blank to skip or use PATH).
-  default: ""
-  secret: true
-  when: "{{ use_neuralyzer }}"
-
+# Machine-local data symlinks (`data/external/{local,gdrive}`) and external binary
+# paths (`.env`) are intentionally NOT Copier prompts — they are configured via
+# `scripts/setup_env.py` (with visible typing and filesystem Tab-completion) so
+# they are never masked as passwords or committed to `.copier-answers.yml`.
 run_setup_tasks:
   type: bool
-  help: Run post-copy setup tasks now (uv sync, symlink/.env setup, dvc init, build_params)?
+  help: Run post-copy setup tasks now (uv sync, setup_env.py, dvc init, build_params)?
   default: true
   secret: true
 
 _tasks:
   - command: ["uv", "sync"]
     when: "{{ run_setup_tasks }}"
-  - command:
-      - uv
-      - run
-      - python
-      - scripts/setup_env.py
-      - --non-interactive
-      - --local-dir
-      - "{{ local_data_dir | default('') }}"
-      - --gdrive-dir
-      - "{{ gdrive_data_dir | default('') }}"
-      - --neuralyzer-runner
-      - "{{ neuralyzer_runner | default('') }}"
-    when: "{{ run_setup_tasks and (use_external_symlinks or use_neuralyzer) }}"
+  - command: ["uv", "run", "python", "scripts/setup_env.py"]
+    when: "{{ run_setup_tasks and (use_external_symlinks or use_neuralyzer) and _copier_operation == 'copy' }}"
+  - command: ["uv", "run", "python", "scripts/setup_env.py", "--non-interactive"]
+    when: "{{ run_setup_tasks and (use_external_symlinks or use_neuralyzer) and _copier_operation != 'copy' }}"
   - command:
       - uv
       - run

@@ -3,15 +3,60 @@
 from __future__ import annotations
 
 import argparse
+import glob
+import importlib
 import os
+import re
 import shutil
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 _EXTERNAL_DIR = _REPO_ROOT / "data" / "external"
 _DOTENV_PATH = _REPO_ROOT / ".env"
+_POSIX_SHELL_ESCAPE = re.compile(r"\\([ ()&'\"])")
+
+
+def normalize_user_path(raw: str) -> str:
+    r"""Normalize a user-entered or pasted filesystem path.
+
+    Strips whitespace and surrounding quotes (common when dragging folders into
+    a terminal or copying Windows paths), and on POSIX unescapes shell-escaped
+    characters such as ``\ `` so paths with spaces do not need manual escaping.
+    """
+    cleaned = raw.strip()
+    if not cleaned:
+        return ""
+    if len(cleaned) >= 2 and cleaned[0] == cleaned[-1] and cleaned[0] in {"'", '"'}:
+        cleaned = cleaned[1:-1].strip()
+    if os.name != "nt":
+        cleaned = _POSIX_SHELL_ESCAPE.sub(r"\1", cleaned)
+    return cleaned
+
+
+def _enable_path_tab_completion() -> None:
+    """Enable ``readline`` filesystem Tab-completion when available (POSIX/WSL)."""
+    try:
+        readline: Any = importlib.import_module("readline")
+    except ImportError:
+        return
+
+    def _complete_path(text: str, state: int) -> str | None:
+        normalized = normalize_user_path(text)
+        expanded = os.path.expanduser(normalized)
+        matches = sorted(glob.glob(expanded + "*"))
+        formatted = [f"{m}/" if os.path.isdir(m) else m for m in matches]
+        return formatted[state] if state < len(formatted) else None
+
+    readline.set_completer_delims("\t\n")
+    readline.set_completer(_complete_path)
+    doc = getattr(readline, "__doc__", "") or ""
+    if "libedit" in doc:
+        readline.parse_and_bind("bind ^I rl_complete")
+    else:
+        readline.parse_and_bind("tab: complete")
 
 
 def load_dotenv_file(dotenv_path: Path = _DOTENV_PATH) -> dict[str, str]:
@@ -136,7 +181,7 @@ def _prompt_for_path(label: str, link_path: Path) -> str:
     if _is_link_or_junction(link_path):
         current = f" [current: {os.readlink(link_path)}]"
     prompt = f"Enter path for {label} ({link_path.relative_to(_REPO_ROOT)}){current} (blank=skip): "
-    return input(prompt).strip()
+    return normalize_user_path(input(prompt))
 
 
 def _prompt_for_env_var(key: str, label: str, dotenv_values: dict[str, str]) -> str:
@@ -144,14 +189,15 @@ def _prompt_for_env_var(key: str, label: str, dotenv_values: dict[str, str]) -> 
     existing = dotenv_values.get(key) or os.environ.get(key, "")
     current = f" [current: {existing}]" if existing else ""
     prompt = f"Enter path for {label} ({key} in .env){current} (blank=skip): "
-    return input(prompt).strip()
+    return normalize_user_path(input(prompt))
 
 
 def _configure_link(name: str, raw_target: str) -> None:
     """Configure one named symlink under ``data/external/`` when ``raw_target`` is non-empty."""
-    if not raw_target:
+    normalized = normalize_user_path(raw_target)
+    if not normalized:
         return
-    target = Path(raw_target).expanduser()
+    target = Path(normalized).expanduser()
     link_path = _EXTERNAL_DIR / name
     if not target.exists():
         print(f"Warning: target path does not currently exist: {target}", file=sys.stderr)
@@ -161,9 +207,10 @@ def _configure_link(name: str, raw_target: str) -> None:
 
 def _configure_env_var(key: str, raw_value: str) -> None:
     """Persist ``key=raw_value`` into repo-root ``.env`` when ``raw_value`` is non-empty."""
-    if not raw_value:
+    normalized = normalize_user_path(raw_value)
+    if not normalized:
         return
-    target = Path(raw_value).expanduser()
+    target = Path(normalized).expanduser()
     if not target.is_file():
         print(f"Warning: executable path does not currently exist: {target}", file=sys.stderr)
     upsert_dotenv_value(key, str(target))
@@ -238,14 +285,17 @@ def main(argv: list[str] | None = None) -> None:
     dotenv_values = load_dotenv_file()
     {% endif %}
     {% if use_external_symlinks %}
-    local_raw = str(args.local_dir).strip()
-    gdrive_raw = str(args.gdrive_dir).strip()
+    local_raw = normalize_user_path(str(args.local_dir))
+    gdrive_raw = normalize_user_path(str(args.gdrive_dir))
     {% endif %}
     {% if use_neuralyzer %}
-    neuralyzer_raw = str(args.neuralyzer_runner).strip()
+    neuralyzer_raw = normalize_user_path(str(args.neuralyzer_runner))
     {% endif %}
 
-    if not args.non_interactive:
+    interactive = not args.non_interactive and not os.environ.get("CI") and sys.stdin.isatty()
+    if interactive:
+        _enable_path_tab_completion()
+        print("\nMachine-local setup (Tab completes paths; paste paths with spaces freely):")
         {% if use_external_symlinks %}
         if not local_raw:
             local_raw = _prompt_for_path("local raw data", _EXTERNAL_DIR / "local")
