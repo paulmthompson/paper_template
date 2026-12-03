@@ -57,8 +57,9 @@ def _norm_path(path: Path) -> Path:
     return Path(os.path.normcase(str(resolved)))
 
 
+_TEMP_ROOT = _norm_path(Path(tempfile.gettempdir()))
 _ALLOWED_WRITE_ROOTS: list[Path] = [
-    _norm_path(Path(tempfile.gettempdir())),
+    _TEMP_ROOT,
 ]
 _PYTEST_ROOTPATH: Path | None = None
 _DEVNULL_NORM = os.path.normcase(os.path.abspath(os.devnull))
@@ -86,8 +87,15 @@ def _is_allowed_write_target(raw_path: str) -> bool:
         return True
     if _PYTEST_ROOTPATH is not None and norm.is_relative_to(_PYTEST_ROOTPATH):
         rel = norm.relative_to(_PYTEST_ROOTPATH)
-        if rel.parts and rel.parts[0].startswith("pytest-cache-files-"):
+        if not rel.parts:
+            return False
+        if rel.parts[0] == ".pytest_cache" or rel.parts[0].startswith("pytest-cache-files-"):
             return True
+        return any(
+            norm.is_relative_to(root)
+            for root in _ALLOWED_WRITE_ROOTS
+            if root != _TEMP_ROOT and root.is_relative_to(_PYTEST_ROOTPATH)
+        )
     return any(norm.is_relative_to(root) for root in _ALLOWED_WRITE_ROOTS)
 
 

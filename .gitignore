@@ -1,0 +1,19 @@
+# Quarto rendered outputs & caches
+docs/_site/
+docs/.quarto/
+docs/*_files/
+docs/*.html
+
+# Python / uv / test caches
+.venv/
+__pycache__/
+*.py[cod]
+.ruff_cache/
+.pytest_cache/
+
+# Working notes (keep uncommitted unless intentionally added)
+DESIGN_DECISIONS.md
+
+# Editors
+.vscode/
+.idea/

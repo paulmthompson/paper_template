@@ -58,6 +58,11 @@ To render the handbook to a browsable HTML website locally with Quarto:
 quarto render docs
 ```
 
+### Continuous Integration & GitHub Pages
+
+- **Template CI ([.github/workflows/test-template.yml](.github/workflows/test-template.yml)):** Runs on `ubuntu-latest` and `windows-latest` across `minimal`, `default`, and `full` Copier profiles via [.github/scripts/verify_template.py](.github/scripts/verify_template.py) (`ruff`, `ty`, `pytest`, `snakefmt`, `snakemake`, `dvc`, symlink/junction checks, and secret-leak checks).
+- **Quarto Website ([.github/workflows/docs.yml](.github/workflows/docs.yml)):** Builds `docs/` on every PR and deploys to GitHub Pages on pushes to `main`. Enable once in GitHub: **Settings → Pages → Build and deployment → Source: GitHub Actions**.
+
 ---
 
 ## What Generated Repositories Receive

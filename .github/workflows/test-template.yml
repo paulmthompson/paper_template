@@ -1,0 +1,42 @@
+name: Test Copier Template
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "copier.yml"
+      - "template/**"
+      - ".github/workflows/test-template.yml"
+      - ".github/scripts/verify_template.py"
+  pull_request:
+    paths:
+      - "copier.yml"
+      - "template/**"
+      - ".github/workflows/test-template.yml"
+      - ".github/scripts/verify_template.py"
+  workflow_dispatch:
+
+jobs:
+  verify:
+    name: ${{ matrix.os }} / ${{ matrix.profile }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        profile: [minimal, default, full]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install uv and Python 3.13
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          python-version: "3.13"
+
+      - name: Render and verify '${{ matrix.profile }}' profile
+        run: uv run --no-project python .github/scripts/verify_template.py --profile ${{ matrix.profile }}

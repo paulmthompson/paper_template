@@ -1,0 +1,27 @@
+---
+title: "Wang Lab Paper Repository Handbook"
+---
+
+Welcome to the **Wang Lab Paper Repository Handbook** — the central reference for how our scientific publication repositories organize data, automated analysis workflows, external tools, and manuscript figures.
+
+## Quick Start: Bootstrap a New Repository
+
+Create a new publication repository from [`paper_template`](https://github.com/paulmthompson/paper_template) using `uvx` and [Copier](https://copier.readthedocs.io/):
+
+```bash
+uvx copier copy --trust gh:paulmthompson/paper_template ./my_paper_repo
+```
+
+To pull template updates into an existing repository later:
+
+```bash
+cd my_paper_repo
+uvx copier update --trust
+```
+
+## Guide Map
+
+- **[Architecture Overview](architecture_overview.qmd)** — Start here: how raw recordings, shared curated files, experiment spreadsheets, local result caching, and workflow automation fit together.
+- **[Figure Architecture](figure_architecture.qmd)** — Our three-layer figure structure (`figures/` → `workflow/figures/components/` → `workflow/figures/<fig_id>/`) and built-in diagnostics overlays.
+- **[External Backends](backends/index.qmd)** — Standardized integration guides for [Neuralyzer](backends/neuralyzer.qmd), [R](backends/r.qmd), [Stan](backends/stan.qmd), and [MOOSE](backends/moose.qmd).
+- **[Developer Notes](developer_notes/workflow_orchestration.qmd)** — Technical reference for maintainers: [Snakemake vs. DVC](developer_notes/workflow_orchestration.qmd), [Cross-Platform Tips](developer_notes/cross_platform_tips.qmd), [Subshell Conda Isolation](developer_notes/conda_isolation.qmd), and [Testing & Code Quality](developer_notes/testing_and_quality.qmd).

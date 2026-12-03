@@ -7,6 +7,8 @@ website:
   sidebar:
     style: "docked"
     contents:
+      - text: "Home"
+        href: index.qmd
       - text: "Architecture Overview"
         href: architecture_overview.qmd
       - text: "Figure Architecture"
