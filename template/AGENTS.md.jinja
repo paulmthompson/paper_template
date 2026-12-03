@@ -42,7 +42,7 @@ See [figures/README.md](figures/README.md) and [workflow/README.md](workflow/REA
 - **Snakemake Orchestration:** Snakemake manages both ingest (`data/processed/`) and downstream analysis/figures (`results/`). Use `ancient(...)` for large immutable raw inputs and configure rerun triggers in `workflow/profiles/default/config.yaml`.
 {% endif %}
 {% if use_neuralyzer %}
-- **Neuralyzer CLI:** Neuralyzer templates live in `dvc_pipeline/neuralyzer_templates/` (preferring V2 `commands` + `pipelines/*.json`) and are rendered by `dvc_pipeline/neuralyzer_json.py`. Resolve the native `DataManagerPipelineRunner` binary via `--neuralyzer-runner`, `NEURALYZER_RUNNER`, or `PATH` — never hardcode machine paths. Unit tests must not require the Neuralyzer binary.
+- **Neuralyzer CLI:** Neuralyzer templates live in `dvc_pipeline/neuralyzer_templates/` (preferring V2 `commands` + `pipelines/*.json`) and are rendered by `dvc_pipeline/neuralyzer_json.py`. Resolve the native `DataManagerPipelineRunner` binary via `--neuralyzer-runner`, `NEURALYZER_RUNNER` (environment or git-ignored `.env`), or `PATH` — never hardcode machine paths. Unit tests must not require the Neuralyzer binary.
 {% endif %}
 - **Windows CLI-Limit Safety:** For Snakemake aggregation rules that consume many input files, write a UTF-8 newline-delimited manifest in a `run:` block and read it with `{{ core_package }}.path_manifest.load_paths_from_line_manifest` instead of passing hundreds of paths on a `shell:` command line.
 

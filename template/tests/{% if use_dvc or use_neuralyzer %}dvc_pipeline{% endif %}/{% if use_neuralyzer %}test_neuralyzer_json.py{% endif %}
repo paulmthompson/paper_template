@@ -50,19 +50,34 @@ def test_render_pipeline_raises_on_unresolved_variable(tmp_path: Path) -> None:
         render_pipeline(template_path, context, strict=True)
 
 
-def test_resolve_neuralyzer_runner_from_explicit_and_env(
+def test_resolve_neuralyzer_runner_precedence(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    fake_runner = tmp_path / "DataManagerPipelineRunner"
-    fake_runner.write_text("#!/bin/sh\n", encoding="utf-8")
+    explicit_runner = tmp_path / "explicit_runner"
+    env_runner = tmp_path / "env_runner"
+    dotenv_runner = tmp_path / "dotenv_runner"
+    for candidate in (explicit_runner, env_runner, dotenv_runner):
+        candidate.write_text("#!/bin/sh\n", encoding="utf-8")
 
-    assert resolve_neuralyzer_runner(fake_runner) == fake_runner
+    dotenv_file = tmp_path / ".env"
+    dotenv_file.write_text(f'NEURALYZER_RUNNER="{dotenv_runner}"\n', encoding="utf-8")
 
-    monkeypatch.setenv("NEURALYZER_RUNNER", str(fake_runner))
-    assert resolve_neuralyzer_runner() == fake_runner
-
-    monkeypatch.delenv("NEURALYZER_RUNNER")
+    monkeypatch.delenv("NEURALYZER_RUNNER", raising=False)
     monkeypatch.setattr("dvc_pipeline.neuralyzer_json.shutil.which", lambda _name: None)
+
+    # 1. Explicit argument wins over everything
+    assert resolve_neuralyzer_runner(explicit_runner, dotenv_path=dotenv_file) == explicit_runner
+
+    # 2. Shell environment variable overrides .env
+    monkeypatch.setenv("NEURALYZER_RUNNER", str(env_runner))
+    assert resolve_neuralyzer_runner(dotenv_path=dotenv_file) == env_runner
+
+    # 3. Repo-root .env used when shell env is unset
+    monkeypatch.delenv("NEURALYZER_RUNNER")
+    assert resolve_neuralyzer_runner(dotenv_path=dotenv_file) == dotenv_runner
+
+    # 4. Missing everywhere raises FileNotFoundError
+    missing_dotenv = tmp_path / "missing.env"
     with pytest.raises(FileNotFoundError, match="DataManagerPipelineRunner"):
-        resolve_neuralyzer_runner()
+        resolve_neuralyzer_runner(dotenv_path=missing_dotenv)

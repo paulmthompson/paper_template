@@ -1,6 +1,6 @@
 # `paper_template`
 
-Reusable **Copier** template and **centralized architecture handbook** for Wang Lab scientific publication repositories (`uv`, Snakemake, optional DVC, Neuralyzer CLI, 3-layer Matplotlib figures, and strict `ruff` / `ty` / `pytest` hygiene).
+Reusable **Copier** template and **centralized architecture handbook** for my scientific publication repositories (`uv`, Snakemake, optional DVC, Neuralyzer CLI, 3-layer Matplotlib figures, and strict `ruff` / `ty` / `pytest` hygiene).
 
 ## Quick Start
 
@@ -34,9 +34,9 @@ Project-owned starter files (`README.md`, `dvc.yaml`, `data/sessions.csv`) are l
 
 ---
 
-## Centralized Lab Architecture Handbook (`docs/`)
+## Centralized Architecture Handbook (`docs/`)
 
-The `docs/` directory at the root of this repository is a Quarto (`.qmd`) website handbook organized by audience—starting with accessible lab-wide guides and separating out external tool backends and technical developer notes:
+The `docs/` directory at the root of this repository is a Quarto (`.qmd`) website handbook organized by audience—starting with accessible conceptual guides and separating out external tool backends and technical developer notes:
 
 | Section | Document | Scope |
 | :--- | :--- | :--- |

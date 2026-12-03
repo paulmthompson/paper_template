@@ -4,7 +4,7 @@ title: "Architecture Overview"
 
 ## Why Repositories Are Organized This Way
 
-A scientific publication repository connects raw experimental recordings to every statistic and figure in a paper. Our lab uses a shared folder structure and workflow conventions so that:
+A scientific publication repository connects raw experimental recordings to every statistic and figure in a paper. This template uses a consistent folder structure and workflow conventions so that:
 
 - Any lab member can run the same analysis on their own computer without editing file paths.
 - Manual curation (such as spike sorting or behavior labeling) can continue in shared folders while figures stay reproducible.

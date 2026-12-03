@@ -1,0 +1,275 @@
+"""Cross-platform machine-local setup helper for external symlinks and ``.env`` tool paths."""
+
+from __future__ import annotations
+
+import argparse
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+_REPO_ROOT = Path(__file__).resolve().parent.parent
+_EXTERNAL_DIR = _REPO_ROOT / "data" / "external"
+_DOTENV_PATH = _REPO_ROOT / ".env"
+
+
+def load_dotenv_file(dotenv_path: Path = _DOTENV_PATH) -> dict[str, str]:
+    """Parse ``KEY=VALUE`` pairs from a machine-local ``.env`` file.
+
+    Parameters
+    ----------
+    dotenv_path
+        Path to ``.env``. Missing files return an empty mapping.
+
+    Returns
+    -------
+    dict[str, str]
+        Parsed key-value pairs with surrounding quotes stripped.
+    """
+    if not dotenv_path.is_file():
+        return {}
+    parsed: dict[str, str] = {}
+    for raw_line in dotenv_path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        key = key.strip()
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in {"'", '"'}:
+            value = value[1:-1]
+        if key:
+            parsed[key] = value
+    return parsed
+
+
+def _format_dotenv_value(value: str) -> str:
+    """Quote a ``.env`` value when it contains spaces or shell-sensitive characters."""
+    if any(ch in value for ch in (" ", "\t", "#", "'", '"')):
+        escaped = value.replace("\\", "\\\\").replace('"', '\\"')
+        return f'"{escaped}"'
+    return value
+
+
+def upsert_dotenv_value(key: str, value: str, dotenv_path: Path = _DOTENV_PATH) -> Path:
+    """Insert or update ``key=value`` in ``dotenv_path`` while preserving other entries.
+
+    Parameters
+    ----------
+    key
+        Environment variable name (for example ``NEURALYZER_RUNNER``).
+    value
+        Raw string value to persist.
+    dotenv_path
+        Target ``.env`` file path.
+
+    Returns
+    -------
+    pathlib.Path
+        Updated ``.env`` file path.
+    """
+    formatted = f"{key}={_format_dotenv_value(value)}"
+    lines: list[str] = []
+    if dotenv_path.is_file():
+        lines = dotenv_path.read_text(encoding="utf-8").splitlines()
+    else:
+        lines = [
+            "# Machine-local external tool paths (git-ignored; managed by scripts/setup_env.py)",
+        ]
+
+    replaced = False
+    for idx, raw_line in enumerate(lines):
+        stripped = raw_line.strip()
+        if stripped and not stripped.startswith("#") and "=" in stripped:
+            existing_key = stripped.partition("=")[0].strip()
+            if existing_key == key:
+                lines[idx] = formatted
+                replaced = True
+                break
+    if not replaced:
+        lines.append(formatted)
+
+    dotenv_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return dotenv_path
+
+
+def _is_link_or_junction(path: Path) -> bool:
+    """Return ``True`` when ``path`` is a symlink or Windows directory junction."""
+    return path.is_symlink() or (hasattr(path, "is_junction") and path.is_junction())
+
+
+def create_directory_link(link_path: Path, target_dir: Path) -> None:
+    """Create or replace a directory symlink (falling back to Windows junction).
+
+    Parameters
+    ----------
+    link_path
+        Destination link path under ``data/external/``.
+    target_dir
+        Target directory on the local filesystem or mounted drive.
+    """
+    link_path.parent.mkdir(parents=True, exist_ok=True)
+    if _is_link_or_junction(link_path):
+        link_path.unlink()
+    elif link_path.exists():
+        msg = (
+            f"Refusing to overwrite non-symlink path: {link_path}. "
+            "Move or remove it manually first."
+        )
+        raise FileExistsError(msg)
+
+    try:
+        os.symlink(target_dir, link_path, target_is_directory=True)
+    except OSError:
+        if os.name != "nt":
+            raise
+        subprocess.run(
+            ["cmd", "/c", "mklink", "/J", str(link_path), str(target_dir)],
+            check=True,
+        )
+
+
+def _prompt_for_path(label: str, link_path: Path) -> str:
+    """Interactively prompt for a symlink target path, preserving existing links on blank input."""
+    current = ""
+    if _is_link_or_junction(link_path):
+        current = f" [current: {os.readlink(link_path)}]"
+    prompt = f"Enter path for {label} ({link_path.relative_to(_REPO_ROOT)}){current} (blank=skip): "
+    return input(prompt).strip()
+
+
+def _prompt_for_env_var(key: str, label: str, dotenv_values: dict[str, str]) -> str:
+    """Interactively prompt for a machine-local ``.env`` tool path."""
+    existing = dotenv_values.get(key) or os.environ.get(key, "")
+    current = f" [current: {existing}]" if existing else ""
+    prompt = f"Enter path for {label} ({key} in .env){current} (blank=skip): "
+    return input(prompt).strip()
+
+
+def _configure_link(name: str, raw_target: str) -> None:
+    """Configure one named symlink under ``data/external/`` when ``raw_target`` is non-empty."""
+    if not raw_target:
+        return
+    target = Path(raw_target).expanduser()
+    link_path = _EXTERNAL_DIR / name
+    if not target.exists():
+        print(f"Warning: target path does not currently exist: {target}", file=sys.stderr)
+    create_directory_link(link_path, target)
+    print(f"Linked {link_path.relative_to(_REPO_ROOT)} -> {target}")
+
+
+def _configure_env_var(key: str, raw_value: str) -> None:
+    """Persist ``key=raw_value`` into repo-root ``.env`` when ``raw_value`` is non-empty."""
+    if not raw_value:
+        return
+    target = Path(raw_value).expanduser()
+    if not target.is_file():
+        print(f"Warning: executable path does not currently exist: {target}", file=sys.stderr)
+    upsert_dotenv_value(key, str(target))
+    print(f"Saved {key}={target} in .env")
+
+
+def print_tool_health_check() -> None:
+    """Print discovery status for repository tools and external CLIs."""
+    {% if use_neuralyzer %}
+    dotenv_values = load_dotenv_file()
+    {% endif %}
+    tools: list[tuple[str, list[str]]] = [
+        ("uv", ["uv"]),
+        ("snakemake", ["snakemake"]),
+        {% if use_dvc %}
+        ("dvc", ["dvc"]),
+        {% endif %}
+        {% if use_neuralyzer %}
+        (
+            "Neuralyzer (DataManagerPipelineRunner)",
+            ["DataManagerPipelineRunner", "DataManagerPipelineRunner.exe"],
+        ),
+        {% endif %}
+    ]
+    print("\nEnvironment tool check:")
+    for label, candidates in tools:
+        found: str | None = None
+        {% if use_neuralyzer %}
+        if "Neuralyzer" in label:
+            for source_val in (
+                os.environ.get("NEURALYZER_RUNNER", ""),
+                dotenv_values.get("NEURALYZER_RUNNER", ""),
+            ):
+                if source_val and Path(source_val).is_file():
+                    found = source_val
+                    break
+        {% endif %}
+        if found is None:
+            found = next((shutil.which(cmd) for cmd in candidates if shutil.which(cmd)), None)
+        status = found if found is not None else "NOT FOUND (optional / set in .env, env, or PATH)"
+        print(f"  - {label}: {status}")
+
+
+def build_parser() -> argparse.ArgumentParser:
+    """Build CLI argument parser for ``scripts/setup_env.py``."""
+    parser = argparse.ArgumentParser(
+        description="Configure machine-local symlinks, .env tool paths, and verify tools.",
+    )
+    parser.add_argument("--local-dir", default="", help="Target directory for data/external/local.")
+    parser.add_argument(
+        "--gdrive-dir",
+        default="",
+        help="Target directory for data/external/gdrive.",
+    )
+    parser.add_argument(
+        "--neuralyzer-runner",
+        default="",
+        help="Path to native DataManagerPipelineRunner executable (saved to .env).",
+    )
+    parser.add_argument(
+        "--non-interactive",
+        action="store_true",
+        help="Do not prompt interactively; only apply paths explicitly passed as flags.",
+    )
+    return parser
+
+
+def main(argv: list[str] | None = None) -> None:
+    """Configure machine-local symlinks and ``.env`` external-tool paths."""
+    args = build_parser().parse_args(argv)
+    {% if use_neuralyzer %}
+    dotenv_values = load_dotenv_file()
+    {% endif %}
+    {% if use_external_symlinks %}
+    local_raw = str(args.local_dir).strip()
+    gdrive_raw = str(args.gdrive_dir).strip()
+    {% endif %}
+    {% if use_neuralyzer %}
+    neuralyzer_raw = str(args.neuralyzer_runner).strip()
+    {% endif %}
+
+    if not args.non_interactive:
+        {% if use_external_symlinks %}
+        if not local_raw:
+            local_raw = _prompt_for_path("local raw data", _EXTERNAL_DIR / "local")
+        if not gdrive_raw:
+            gdrive_raw = _prompt_for_path("Google Drive curated data", _EXTERNAL_DIR / "gdrive")
+        {% endif %}
+        {% if use_neuralyzer %}
+        if not neuralyzer_raw:
+            neuralyzer_raw = _prompt_for_env_var(
+                "NEURALYZER_RUNNER",
+                "Neuralyzer CLI (DataManagerPipelineRunner)",
+                dotenv_values,
+            )
+        {% endif %}
+
+    {% if use_external_symlinks %}
+    _configure_link("local", local_raw)
+    _configure_link("gdrive", gdrive_raw)
+    {% endif %}
+    {% if use_neuralyzer %}
+    _configure_env_var("NEURALYZER_RUNNER", neuralyzer_raw)
+    {% endif %}
+    print_tool_health_check()
+
+
+if __name__ == "__main__":
+    main()

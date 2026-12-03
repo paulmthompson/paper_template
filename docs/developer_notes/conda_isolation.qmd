@@ -14,7 +14,16 @@ Instead, keep your interactive shell clean (running `uv run snakemake ...`, `uv 
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Allow machine-local overrides via environment variables
+# Load machine-local .env defaults (MOOSE_DIR, CONDA_BASE, TARGET_CONDA_ENV) if present
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+if [[ -f "${REPO_ROOT}/.env" ]]; then
+  set -a
+  # shellcheck disable=SC1091
+  source "${REPO_ROOT}/.env"
+  set +a
+fi
+
+# Allow machine-local overrides via environment variables or .env
 if [[ -z "${CONDA_BASE:-}" ]]; then
   CONDA_BASE="$(conda info --base)"
 fi

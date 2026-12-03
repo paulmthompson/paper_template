@@ -8,13 +8,14 @@ Many projects use R for statistical modeling, mixed-effects models, or specializ
 
 *(Planned as a composable `use_r` Copier backend under `backends/r/` in Phase 2.)*
 
-## Discovering `Rscript` Portably
+## Discovering `Rscript` Portably (`.env` Default)
 
-Never hardcode paths like `C:/Program Files/R/R-4.4.0/bin/Rscript.exe` inside a `Snakefile`. Instead, resolve `Rscript` in three steps so Linux, WSL, macOS, and Windows machines all work seamlessly:
+Never hardcode paths like `C:/Program Files/R/R-4.4.0/bin/Rscript.exe` inside a `Snakefile`. Following our standard external-backend pattern, resolve `Rscript` in order so Linux, WSL, macOS, and Windows machines all work seamlessly (both with and without DVC):
 
-1. `RSCRIPT` environment variable (per-invocation override)
-2. `rscript` key in `params.yaml` (preserved automatically when `build_params.py` regenerates session lists)
-3. Default `"Rscript"` on `PATH`
+1. `RSCRIPT` shell environment variable (or `uv run --env-file .env`)
+2. `RSCRIPT` in git-ignored repo-root `.env` (configured via `uv run python scripts/setup_env.py`; documented in `.env.example`)
+3. Optional legacy `rscript` key in `params.yaml` (preserved by `build_params.py`)
+4. Default `"Rscript"` on `PATH`
 
 ## Data Handoff with Python
 

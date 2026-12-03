@@ -66,17 +66,24 @@ def verify_profile(profile_name: str) -> None:
 
         fake_local: Path | None = None
         fake_gdrive: Path | None = None
+        fake_runner: Path | None = None
         if profile_name == "full":
             fake_local = tmp_path / "external_local"
             fake_gdrive = tmp_path / "external_gdrive"
+            fake_runner = tmp_path / "DataManagerPipelineRunner"
             fake_local.mkdir()
             fake_gdrive.mkdir()
             (fake_local / "marker_local.txt").write_text("ok\n", encoding="utf-8")
             (fake_gdrive / "marker_gdrive.txt").write_text("ok\n", encoding="utf-8")
+            fake_runner.write_text("#!/bin/sh\n", encoding="utf-8")
             data_args.extend(["--data", f"local_data_dir={fake_local}"])
             data_args.extend(["--data", f"gdrive_data_dir={fake_gdrive}"])
-        elif profile["use_external_symlinks"] == "true":
-            data_args.extend(["--data", "local_data_dir=", "--data", "gdrive_data_dir="])
+            data_args.extend(["--data", f"neuralyzer_runner={fake_runner}"])
+        else:
+            if profile["use_external_symlinks"] == "true":
+                data_args.extend(["--data", "local_data_dir=", "--data", "gdrive_data_dir="])
+            if profile["use_neuralyzer"] == "true":
+                data_args.extend(["--data", "neuralyzer_runner="])
 
         data_args.extend(["--data", "run_setup_tasks=true"])
 
@@ -98,18 +105,44 @@ def verify_profile(profile_name: str) -> None:
 
         # Verify machine-local secret fields were never written to .copier-answers.yml
         answers_text = (dst / ".copier-answers.yml").read_text(encoding="utf-8")
-        for forbidden_key in ("local_data_dir", "gdrive_data_dir", "run_setup_tasks"):
+        for forbidden_key in (
+            "local_data_dir",
+            "gdrive_data_dir",
+            "neuralyzer_runner",
+            "run_setup_tasks",
+        ):
             if forbidden_key in answers_text:
                 msg = f"Secret key {forbidden_key!r} leaked into .copier-answers.yml"
                 raise AssertionError(msg)
 
-        # Verify symlinks / Windows junctions resolve when paths were supplied
+        # Verify symlinks / Windows junctions and .env tool path resolve when supplied
         if fake_local is not None and fake_gdrive is not None:
             local_marker = dst / "data" / "external" / "local" / "marker_local.txt"
             gdrive_marker = dst / "data" / "external" / "gdrive" / "marker_gdrive.txt"
             if not local_marker.is_file() or not gdrive_marker.is_file():
                 msg = "External data symlinks/junctions did not resolve to target markers"
                 raise AssertionError(msg)
+        if fake_runner is not None:
+            dotenv_path = dst / ".env"
+            if not dotenv_path.is_file() or "NEURALYZER_RUNNER=" not in dotenv_path.read_text(
+                encoding="utf-8"
+            ):
+                msg = "Expected NEURALYZER_RUNNER to be written into .env"
+                raise AssertionError(msg)
+            _run(
+                [
+                    "uv",
+                    "run",
+                    "python",
+                    "-c",
+                    (
+                        "from pathlib import Path; "
+                        "from dvc_pipeline.neuralyzer_json import resolve_neuralyzer_runner; "
+                        f"assert resolve_neuralyzer_runner().resolve() == Path({str(fake_runner)!r}).resolve()"
+                    ),
+                ],
+                cwd=dst,
+            )
 
         # Run full repository verification suite
         _run(["uv", "run", "ruff", "check"], cwd=dst)

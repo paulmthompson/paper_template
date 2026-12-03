@@ -15,6 +15,25 @@ from typing import Any
 
 _VARIABLE_PATTERN = re.compile(r"\$\{([^}]+)\}")
 _RUNNER_NAMES = ("DataManagerPipelineRunner", "DataManagerPipelineRunner.exe")
+_DEFAULT_DOTENV_PATH = Path(__file__).resolve().parent.parent / ".env"
+
+
+def _read_dotenv_var(key: str, dotenv_path: Path = _DEFAULT_DOTENV_PATH) -> str | None:
+    """Read a single ``KEY=VALUE`` entry from a machine-local ``.env`` file."""
+    if not dotenv_path.is_file():
+        return None
+    for raw_line in dotenv_path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        found_key, _, raw_val = line.partition("=")
+        if found_key.strip() != key:
+            continue
+        val = raw_val.strip()
+        if len(val) >= 2 and val[0] == val[-1] and val[0] in {"'", '"'}:
+            val = val[1:-1]
+        return val or None
+    return None
 
 
 @dataclass(frozen=True)
@@ -172,13 +191,18 @@ def write_rendered_pipeline(
     return expected_output_paths(rendered)
 
 
-def resolve_neuralyzer_runner(runner: str | Path | None = None) -> Path:
+def resolve_neuralyzer_runner(
+    runner: str | Path | None = None,
+    *,
+    dotenv_path: Path = _DEFAULT_DOTENV_PATH,
+) -> Path:
     """Resolve the native cross-platform ``DataManagerPipelineRunner`` executable.
 
     Resolution order:
-    1. Explicit ``runner`` argument.
-    2. ``NEURALYZER_RUNNER`` environment variable.
-    3. ``DataManagerPipelineRunner`` or ``DataManagerPipelineRunner.exe`` on ``PATH``.
+    1. Explicit ``runner`` argument (``--neuralyzer-runner``).
+    2. ``NEURALYZER_RUNNER`` environment variable (shell or ``uv run --env-file .env``).
+    3. ``NEURALYZER_RUNNER`` entry in repo-root ``.env`` (managed by ``scripts/setup_env.py``).
+    4. ``DataManagerPipelineRunner`` or ``DataManagerPipelineRunner.exe`` on ``PATH``.
     """
     candidates: list[str | Path] = []
     if runner is not None:
@@ -186,6 +210,9 @@ def resolve_neuralyzer_runner(runner: str | Path | None = None) -> Path:
     env_runner = os.environ.get("NEURALYZER_RUNNER")
     if env_runner:
         candidates.append(env_runner)
+    dotenv_runner = _read_dotenv_var("NEURALYZER_RUNNER", dotenv_path=dotenv_path)
+    if dotenv_runner:
+        candidates.append(dotenv_runner)
 
     for candidate in candidates:
         path = Path(candidate)
@@ -201,7 +228,8 @@ def resolve_neuralyzer_runner(runner: str | Path | None = None) -> Path:
 
     msg = (
         "Could not find DataManagerPipelineRunner on PATH. "
-        "Set NEURALYZER_RUNNER or pass --neuralyzer-runner."
+        "Set NEURALYZER_RUNNER in .env (via scripts/setup_env.py), in your environment, "
+        "or pass --neuralyzer-runner."
     )
     raise FileNotFoundError(msg)
 

@@ -17,15 +17,16 @@ This directory owns reproducible raw/curated data preprocessing that populates t
 
 Neuralyzer (`DataManagerPipelineRunner`) remains the source of truth for its own load, transform, and save routines. This repository owns reproducible orchestration, template rendering, and tabular Parquet post-processing.
 
-### Binary Discovery (Native Cross-Platform)
+### Binary Discovery (Native Cross-Platform + `.env`)
 
 `resolve_neuralyzer_runner()` locates the native `DataManagerPipelineRunner` binary in this order:
 
 1. Explicit `--neuralyzer-runner` CLI argument
-2. `NEURALYZER_RUNNER` environment variable
-3. `DataManagerPipelineRunner` (or `DataManagerPipelineRunner.exe`) on `PATH`
+2. `NEURALYZER_RUNNER` environment variable (shell or `uv run --env-file .env`)
+3. `NEURALYZER_RUNNER` entry in git-ignored repo-root `.env` (managed by `uv run python scripts/setup_env.py`)
+4. `DataManagerPipelineRunner` (or `DataManagerPipelineRunner.exe`) on `PATH`
 
-Never hardcode machine-specific binary paths in `dvc.yaml` or Python scripts.
+Never hardcode machine-specific binary paths in `dvc.yaml` or Python scripts; see `.env.example`.
 
 ### V2 Command Templates (`neuralyzer_templates/`)
 

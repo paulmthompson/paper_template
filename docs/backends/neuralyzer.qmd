@@ -4,20 +4,21 @@ title: "Neuralyzer CLI Backend"
 
 ## Overview
 
-[Neuralyzer](https://github.com/paulmthompson/WhiskerToolbox) (`DataManagerPipelineRunner`) is where our lab standardizes many behavioral, video, and kinematic extraction routines. Neuralyzer remains the source of truth for its own load, transform, and save implementations; each paper repository owns:
+[Neuralyzer](https://github.com/paulmthompson/WhiskerToolbox) (`DataManagerPipelineRunner`) is where I standardize many behavioral, video, and kinematic extraction routines. Neuralyzer remains the source of truth for its own load, transform, and save implementations; each paper repository owns:
 
 1. **Version-controlled JSON templates & V2 pipelines** (`dvc_pipeline/neuralyzer_templates/`)
 2. **Deterministic template rendering & variable expansion** (`dvc_pipeline/neuralyzer_json.py`)
 3. **Workflow orchestration** (DVC or Snakemake stages running per session/target)
 4. **In-process post-processing** converting temporary CSV outputs into compact cached tables under `data/processed/`
 
-## Native Cross-Platform Binary Discovery
+## Native Cross-Platform Binary Discovery (`.env` Default)
 
 `DataManagerPipelineRunner` is built natively across Linux, macOS, and Windows. Never hardcode absolute executable paths in workflow configs or Python scripts. `resolve_neuralyzer_runner()` locates the binary in strict order:
 
 1. Explicit `--neuralyzer-runner` CLI argument
-2. `NEURALYZER_RUNNER` environment variable
-3. `DataManagerPipelineRunner` (or `DataManagerPipelineRunner.exe`) on `PATH`
+2. `NEURALYZER_RUNNER` environment variable (shell or `uv run --env-file .env`)
+3. `NEURALYZER_RUNNER` in git-ignored repo-root `.env` (configured via `uv run python scripts/setup_env.py`; documented in `.env.example`)
+4. `DataManagerPipelineRunner` (or `DataManagerPipelineRunner.exe`) on `PATH`
 
 ## V2 Command Pipelines (Preferred Pattern)
 

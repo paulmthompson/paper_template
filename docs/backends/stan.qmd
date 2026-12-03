@@ -6,7 +6,7 @@ title: "Stan Backend (Strategy Pattern)"
 
 The **Stan** backend builds directly on top of the [R Backend](r.qmd) (`use_stan` requires `use_r`). When comparing multiple Bayesian model specifications—such as different covariates, interactions, or link functions—duplicating fitting, calibration, and diagnostic scripts quickly leads to subtle bugs and drift.
 
-Our lab solves this with a **Strategy Pattern** proven in `trigeminal-analysis`: separate *model-specific math and data preparation* from *shared Snakemake and R orchestration*.
+This template handles that with a **Strategy Pattern** proven in `trigeminal-analysis`: separate *model-specific math and data preparation* from *shared Snakemake and R orchestration*.
 
 ```text
 backends/stan/   # (or models/ in earlier repos such as trigeminal-analysis)

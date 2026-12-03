@@ -1,8 +1,8 @@
 ---
-title: "Wang Lab Paper Repository Handbook"
+title: "Paper Repository Handbook"
 ---
 
-Welcome to the **Wang Lab Paper Repository Handbook** — the central reference for how our scientific publication repositories organize data, automated analysis workflows, external tools, and manuscript figures.
+Welcome to the **Paper Repository Handbook** — the central reference for how my scientific publication repositories organize data, automated analysis workflows, external tools, and manuscript figures.
 
 ## Quick Start: Bootstrap a New Repository
 

@@ -41,7 +41,7 @@ src = [
     {% if use_dvc or use_neuralyzer %}
     "dvc_pipeline",
     {% endif %}
-    {% if use_external_symlinks %}
+    {% if use_external_symlinks or use_neuralyzer %}
     "scripts",
     {% endif %}
 ]
@@ -57,7 +57,7 @@ known-first-party = [
     {% if use_dvc or use_neuralyzer %}
     "dvc_pipeline",
     {% endif %}
-    {% if use_external_symlinks %}
+    {% if use_external_symlinks or use_neuralyzer %}
     "scripts",
     {% endif %}
 ]
@@ -77,7 +77,7 @@ include = [
     {% if use_dvc or use_neuralyzer %}
     "dvc_pipeline",
     {% endif %}
-    {% if use_external_symlinks %}
+    {% if use_external_symlinks or use_neuralyzer %}
     "scripts",
     {% endif %}
 ]

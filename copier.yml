@@ -1,4 +1,4 @@
-# Copier configuration for Wang Lab scientific publication repositories.
+# Copier configuration for scientific publication repositories.
 # Usage (from GitHub once tagged):
 #   uvx copier copy --trust gh:paulmthompson/paper_template ./my_paper
 # Usage (local prototyping from working tree):
@@ -84,9 +84,16 @@ gdrive_data_dir:
   secret: true
   when: "{{ use_external_symlinks }}"
 
+neuralyzer_runner:
+  type: str
+  help: Path to native DataManagerPipelineRunner binary for local .env (leave blank to skip or use PATH).
+  default: ""
+  secret: true
+  when: "{{ use_neuralyzer }}"
+
 run_setup_tasks:
   type: bool
-  help: Run post-copy setup tasks now (uv sync, symlink creation, dvc init, build_params)?
+  help: Run post-copy setup tasks now (uv sync, symlink/.env setup, dvc init, build_params)?
   default: true
   secret: true
 
@@ -100,10 +107,12 @@ _tasks:
       - scripts/setup_env.py
       - --non-interactive
       - --local-dir
-      - "{{ local_data_dir }}"
+      - "{{ local_data_dir | default('') }}"
       - --gdrive-dir
-      - "{{ gdrive_data_dir }}"
-    when: "{{ run_setup_tasks and use_external_symlinks }}"
+      - "{{ gdrive_data_dir | default('') }}"
+      - --neuralyzer-runner
+      - "{{ neuralyzer_runner | default('') }}"
+    when: "{{ run_setup_tasks and (use_external_symlinks or use_neuralyzer) }}"
   - command:
       - uv
       - run
@@ -129,7 +138,7 @@ _message_after_copy: |
          uv run pytest
          uv run snakefmt --check Snakefile workflow/
          uv run snakemake --cores 1
-  {% if use_external_symlinks %}
-    2. To create or update external data symlinks on any machine later:
+  {% if use_external_symlinks or use_neuralyzer %}
+    2. To configure or update machine-local symlinks and .env tool paths later:
          uv run python scripts/setup_env.py
   {% endif %}

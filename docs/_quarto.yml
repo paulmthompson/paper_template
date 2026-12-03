@@ -1,9 +1,9 @@
 project:
   type: website
-  title: "Wang Lab Paper Repository Handbook"
+  title: "Paper Repository Handbook"
 
 website:
-  title: "Wang Lab Paper Repository Handbook"
+  title: "Paper Repository Handbook"
   sidebar:
     style: "docked"
     contents:

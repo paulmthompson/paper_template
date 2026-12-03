@@ -19,7 +19,12 @@ Some backends are independent, while others naturally build on top of a prerequi
 
 Regardless of the tool, every external backend follows five consistent principles:
 
-1. **No hardcoded machine paths or polluted shells:** Discover binaries via CLI flags, environment variables (`NEURALYZER_RUNNER`, `RSCRIPT`), or `PATH`—or isolate conda-bound tools inside a child subshell wrapper ([Subshell Conda Isolation](../developer_notes/conda_isolation.qmd)).
+1. **Machine-local `.env` + no hardcoded paths:** Store machine-specific external tool paths in a git-ignored **`.env`** file at the repository root (documented in git-tracked **`.env.example`** and populated interactively by `uv run python scripts/setup_env.py`). Every tool resolver follows the same precedence:
+   - Explicit CLI flag (when applicable)
+   - Shell environment variable (or `uv run --env-file .env`)
+   - Repo-root `.env` (`NEURALYZER_RUNNER`, `RSCRIPT`, `MOOSE_DIR`, `MOOSE_CONDA_ENV`, etc.)
+   - System `PATH` / standard default
+   Conda-bound tools additionally isolate activation inside a child subshell wrapper ([Subshell Conda Isolation](../developer_notes/conda_isolation.qmd)).
 2. **Version-controlled recipes:** Store tool configurations and model registries in Git separately from auto-generated session lists (`params.yaml`).
 3. **Clear workflow handoff:** Convert native/ephemeral outputs from external tools into compact cached tables or saved model objects (`data/processed/` or `results/`) so downstream Python plotting code stays clean and fast.
 4. **Fast, lightweight unit tests:** Test template rendering, preprocessing logic, and model-data preparation without having to invoke heavy external binaries or recompile C++/Stan code.
