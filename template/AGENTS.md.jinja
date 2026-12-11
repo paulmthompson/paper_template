@@ -52,6 +52,7 @@ See [figures/README.md](figures/README.md) and [workflow/README.md](workflow/REA
 
 - **Always use `uv run ...`:** Run Python CLIs as modules (`uv run python -m ...`), Snakemake, {% if use_dvc %}DVC, {% endif %}linters, and tests via `uv run`.
 - **Temp-Only Test Write Guard:** `tests/conftest.py` installs a session-wide `sys.addaudithook` + PyArrow write guard blocking writes outside temporary directories (`tmp_path`) and `.pytest_cache`. Never write to `data/` or `results/` from tests.
+- **Automated Import-Boundary Guard:** `tests/test_architecture_boundaries.py` enforces on every `uv run pytest` run that `{{ core_package }}/` never imports `figures`/`workflow`/`dvc_pipeline`, `figures/` never imports `workflow`/`dvc_pipeline`, and `dvc_pipeline/` never imports `figures`/`workflow`.
 - **Required Checks After Python / Workflow Edits:**
   ```bash
   uv run ruff check

@@ -32,6 +32,7 @@ workflow/figures/
 
 - **Fast single-panel iteration:** Every component can render its own standalone PDF (`results/figures/components/<name>.pdf`) without rebuilding the entire manuscript figure.
 - **No copy-pasted plotting code:** Standalone panels and final stitched manuscript figures call the exact same drawing function (`draw_*(fig, parent_spec, data, options, style)`).
+- **Automated layer enforcement:** `tests/test_architecture_boundaries.py` verifies on every `uv run pytest` run that `figures/` never imports from `workflow/` or `dvc_pipeline/` and that core domain utilities never import from `figures/` or `workflow/` (see [Testing, Linting, & Code Quality](developer_notes/testing_and_quality.qmd)).
 - **Easy rearrangement:** Moving a panel from Figure 1 to a Supplemental Figure only touches a YAML layout file—never the underlying plotting or analysis code.
 - **Publication-ready PDFs:** Shared styling automatically configures editable TrueType text (`pdf.fonttype = 42`) for Illustrator/Inkscape and rasterizes dense heatmaps so multi-panel PDFs stay lightweight.
 

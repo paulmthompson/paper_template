@@ -24,6 +24,25 @@ To guarantee that unit tests can never accidentally overwrite or delete real exp
 2. **PyArrow writer wrappers:** Guards `pyarrow.parquet.write_table`, `ParquetWriter`, and `pyarrow.feather.write_feather` because PyArrow's C++ I/O layer bypasses Python's `open` audit event.
 3. **Headless Matplotlib teardown:** Redirects `MPLCONFIGDIR` to a temp folder, forces the `Agg` backend, and closes all open figures after every test.
 
+## Architectural Import-Boundary Enforcement (`tests/test_architecture_boundaries.py`)
+
+To prevent accidental coupling across repository layers—especially when multiple contributors or AI agents add new scripts—every generated repository enforces strict directional imports automatically during `uv run pytest`:
+
+| Package | May Import Internally | Forbidden Imports |
+| :--- | :--- | :--- |
+| **`<core_package>`** *(e.g., `neuro_core`)* | *(none — pure domain layer)* | `figures`, `workflow`, `dvc_pipeline` |
+| **`figures`** *(Layer 1 pure plotting)* | `<core_package>` | `workflow`, `dvc_pipeline` |
+| **`dvc_pipeline`** *(raw ingestion / Neuralyzer)* | `<core_package>` | `figures`, `workflow` |
+| **`workflow`** *(Layer 2/3 drivers & stitchers)* | `<core_package>`, `figures`, `dvc_pipeline` | *(top-level orchestrator)* |
+
+`tests/test_architecture_boundaries.py` parses every `.py` file using Python's built-in `ast` module and fails `pytest` with exact `file:line` diagnostics on any forbidden top-level `import`, `from ... import ...`, nested/lazy function import, or string-literal `importlib.import_module(...)`.
+
+### Why an AST `pytest` Guard Instead of Ruff `TID251`?
+
+- Ruff's `TID251` (`banned-api`) is global across a repository, and `per-file-ignores` suppresses `TID251` as a single rule code—so it cannot cleanly express multi-layer rules where `figures` is forbidden inside `neuro_core` yet allowed inside `workflow`, while `workflow` is forbidden in both.
+- A stdlib `ast` test requires **zero extra dependencies or CLI commands** and runs automatically on every local test pass and CI run.
+- If a very large repository later wants transitive dependency-graph checks or visual module graphs, dedicated boundary linters such as [`tach`](https://github.com/gauge-sh/tach) (`tach.toml`) or [`import-linter`](https://import-linter.readthedocs.io/) (`[tool.importlinter]`) can be layered on top.
+
 ## Copier Template Hygiene
 
 - Machine-local data symlinks (`data/external/{local,gdrive}`) and external binary paths (`.env`) are configured by `scripts/setup_env.py` (with visible typing and filesystem Tab-completion) rather than Copier prompts, so they are never committed to `.copier-answers.yml`.

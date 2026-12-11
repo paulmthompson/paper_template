@@ -12,6 +12,14 @@ During `pytest` execution, `tests/conftest.py` installs:
 
 Attempting to write into `data/` or `results/` from a unit test immediately raises `PermissionError`.
 
+## Architectural Import-Boundary Enforcement (`test_architecture_boundaries.py`)
+
+`tests/test_architecture_boundaries.py` parses all Python source files via `ast` and enforces directional layer boundaries automatically during `uv run pytest`:
+
+- `{{ core_package }}/` must never import `figures`, `workflow`, or `dvc_pipeline`.
+- `figures/` (Layer 1) must never import `workflow` or `dvc_pipeline`.
+- `dvc_pipeline/` must never import `figures` or `workflow`.
+
 ## Running Tests
 
 ```bash
