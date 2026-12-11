@@ -27,8 +27,10 @@ When shared infrastructure improves in `paper_template` (for example `tests/conf
 
 ```bash
 cd my_paper_repo
-uvx copier update --trust
+uvx copier update --trust --defaults
 ```
+
+*(Omit `--defaults` if you want to re-run the questionnaire and change a saved toggle, such as enabling DVC or Neuralyzer later.)*
 
 Project-owned starter files (`README.md`, `dvc.yaml`, `data/sessions.csv`) are listed in `_skip_if_exists` so updates do not clobber your manuscript work.
 

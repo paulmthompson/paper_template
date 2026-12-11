@@ -16,8 +16,10 @@ To pull template updates into an existing repository later:
 
 ```bash
 cd my_paper_repo
-uvx copier update --trust
+uvx copier update --trust --defaults
 ```
+
+*(Omit `--defaults` if you want to change any saved toggles during the update.)*
 
 ## Guide Map
 
