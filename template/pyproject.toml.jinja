@@ -38,8 +38,11 @@ src = [
     "figures",
     "workflow",
     "tests",
-    {% if use_dvc or use_neuralyzer %}
+    {% if use_dvc %}
     "dvc_pipeline",
+    {% endif %}
+    {% if use_neuralyzer %}
+    "backends",
     {% endif %}
     {% if use_external_symlinks or use_neuralyzer %}
     "scripts",
@@ -54,8 +57,11 @@ known-first-party = [
     "{{ core_package }}",
     "figures",
     "workflow",
-    {% if use_dvc or use_neuralyzer %}
+    {% if use_dvc %}
     "dvc_pipeline",
+    {% endif %}
+    {% if use_neuralyzer %}
+    "backends",
     {% endif %}
     {% if use_external_symlinks or use_neuralyzer %}
     "scripts",
@@ -74,8 +80,11 @@ include = [
     "figures",
     "workflow",
     "tests",
-    {% if use_dvc or use_neuralyzer %}
+    {% if use_dvc %}
     "dvc_pipeline",
+    {% endif %}
+    {% if use_neuralyzer %}
+    "backends",
     {% endif %}
     {% if use_external_symlinks or use_neuralyzer %}
     "scripts",
@@ -86,3 +95,8 @@ include = [
 testpaths = ["tests"]
 pythonpath = ["."]
 addopts = ["--import-mode=importlib"]
+{% if use_neuralyzer %}
+markers = [
+    "neuralyzer_e2e: tests invoking the installed DataManagerPipelineRunner binary (auto-skipped if absent).",
+]
+{% endif %}

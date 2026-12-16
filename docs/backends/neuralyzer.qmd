@@ -4,12 +4,18 @@ title: "Neuralyzer CLI Backend"
 
 ## Overview
 
-[Neuralyzer](https://github.com/paulmthompson/WhiskerToolbox) (`DataManagerPipelineRunner`) is where I standardize many behavioral, video, and kinematic extraction routines. Neuralyzer remains the source of truth for its own load, transform, and save implementations; each paper repository owns:
+[Neuralyzer](https://github.com/paulmthompson/WhiskerToolbox) (`DataManagerPipelineRunner`) is where I standardize many behavioral, video, and kinematic extraction routines. Neuralyzer owns variable resolution, static schema validation, I/O introspection, transforms, and native Apache Parquet I/O; each paper repository keeps a thin adapter under **`backends/neuralyzer/`**:
 
-1. **Version-controlled JSON templates & V2 pipelines** (`dvc_pipeline/neuralyzer_templates/`)
-2. **Deterministic template rendering & variable expansion** (`dvc_pipeline/neuralyzer_json.py`)
-3. **Workflow orchestration** (DVC or Snakemake stages running per session/target)
-4. **In-process post-processing** converting temporary CSV outputs into compact cached tables under `data/processed/`
+```text
+backends/neuralyzer/
+├── runner.py                           # Native CLI wrappers (--var, --validate, --describe-io, .env)
+└── templates/
+    ├── example_pipeline.json           # Checked-in schema_version: 2 + Parquet template
+    └── pipelines/
+        └── example_curvature.json      # Reusable TransformsV2 sub-pipeline
+```
+
+Placing Neuralyzer under `backends/neuralyzer/` decouples it from `dvc_pipeline/`, so both **Snakemake-only** and **DVC + Snakemake** repositories share the exact same backend layout.
 
 ## Native Cross-Platform Binary Discovery (`.env` Default)
 
@@ -20,21 +26,44 @@ title: "Neuralyzer CLI Backend"
 3. `NEURALYZER_RUNNER` in git-ignored repo-root `.env` (configured via `uv run python scripts/setup_env.py`; documented in `.env.example`)
 4. `DataManagerPipelineRunner` (or `DataManagerPipelineRunner.exe`) on `PATH`
 
-## V2 Command Pipelines (Preferred Pattern)
+Running `uv run python scripts/setup_env.py` prints the detected binary path alongside its `DataManagerPipelineRunner --version` string and git SHA.
 
-Prefer Neuralyzer's V2 `commands` array over legacy `transformations.steps`:
+## Native CLI Variables & Provenance (`--var`, `--emit-resolved-json`)
 
-- Store reusable transform definitions under `dvc_pipeline/neuralyzer_templates/pipelines/*.json`.
-- Invoke them from session templates via `"command_name": "RunTransformsV2Pipeline"`.
-- For sub-frame upsampling (for example 4x sinc-upsampled curvature), prepend `"command_name": "UpsampleTimeFrame"` (`source_time_key: "time"`, `output_time_key: "time_4x"`) and append `RunTransformsV2Pipeline` commands pointing to a checked-in `sinc_upsample.json` pipeline.
+Do **not** write custom Python JSON-templating engines per repository. Neuralyzer resolves `${var}` placeholders natively (with strict RFC 8259 scalar typing that preserves leading-zero session IDs like `"0424"` as strings):
 
-## Temporary CSVs → Cached Tables
+```bash
+DataManagerPipelineRunner \
+  --pipeline backends/neuralyzer/templates/example_pipeline.json \
+  --output-dir data/processed/DEMO/M001/0718_1/neuralyzer \
+  --emit-resolved-json data/processed/DEMO/M001/0718_1/neuralyzer/rendered_pipeline.json \
+  --var repo_root=/path/to/repo \
+  --var experiment=DEMO --var animal=M001 --var session=0718_1
+```
 
-1. Render `rendered_pipeline.json` into `data/processed/<experiment>/<animal>/<session>/neuralyzer/`.
-2. Execute `DataManagerPipelineRunner --pipeline rendered_pipeline.json` to emit ephemeral CSV intermediates.
-3. Post-process those CSVs in Python in the same stage—computing derived quantities (such as `NaN`-safe derivatives per contiguous finite segment and video-frame to DAQ-tick alignment) and saving compact Parquet tables (`kinematics.parquet`, `kinematics_4x.parquet`) with schema metadata (`time_unit`, `kinematic_sample_factor`, `daq_tick_mapping`).
-4. Track only `rendered_pipeline.json` and the final cached tables as pipeline outputs; leave temporary CSVs untracked.
+- **`--output-dir`** automatically creates the destination directory and resolves relative `saves[].path` entries against it.
+- **`--emit-resolved-json`** writes a self-contained copy with embedded `provenance` (`neuralyzer_version`, `git_sha`, `source_template`, `timestamp_utc`) and baked relative paths so the emitted file can be re-executed standalone from any directory.
+- **`--params-file`** accepts a flat JSON file of overrides when a session has many variables (precedence: env < template `variables` < `--params-file` < CLI `--var` < `--output-dir`).
 
-## Testing Without the Binary
+## Strict `"schema_version": 2` & Zero-I/O Validation (`--validate`)
 
-Unit tests under `tests/dvc_pipeline/` must **never** require the `DataManagerPipelineRunner` executable. Test template loading, strict `${var}` expansion, expected save-path discovery, runner resolution via `monkeypatch`, and Python post-processing math using `tmp_path` fixtures.
+Every checked-in top-level template under `backends/neuralyzer/templates/` should declare `"schema_version": 2`. Neuralyzer's zero-I/O validator (`--validate --json`) checks top-level keys, `data[]` loader configs, V1/V2 transforms, nested `pipelines/*.json` sub-pipelines (via `TypeChainResolver`), and `saves[]` format configs in milliseconds without touching disk or creating `--output-dir`:
+
+- Pass `--allow-unbound-vars` to structurally lint raw templates in CI without providing dummy session variables.
+- Pass dummy `--var` sets to verify zero `missing_vars` across every acquisition profile.
+
+## Single-Source-of-Truth I/O (`--describe-io`)
+
+`DataManagerPipelineRunner --describe-io` (alias `--dry-run --json`) emits a strict JSON manifest on `stdout` (`{neuralyzer_version, git_sha, schema_version, valid, inputs, outputs, missing_vars, dynamic_io, dynamic_patterns, errors, warnings}`), including all nested `RunTransformsV2Pipeline` `pipelines/*.json` files.
+
+- **In Snakemake:** Call `backends.neuralyzer.cached_describe_neuralyzer_io()` inside `input:` and `output:` functions so Neuralyzer is queried once per rule instance (LRU-cached) and the JSON template stays the single source of truth for workflow dependencies.
+- **In DVC:** Pair `dvc.yaml` with a `pytest` dependency-sync test asserting that every `input` and nested sub-pipeline reported by `describe_neuralyzer_io()` is covered by the stage's `deps:`.
+
+## Native Apache Parquet Saves
+
+Prefer `"format": "parquet"` (`"compression": "Snappy"`) with relative output filenames in `saves[]` (for example `"path": "curvature.parquet"`). Neuralyzer writes Parquet atomically (`<target>.tmp` → rename) with full floating-point precision, avoiding intermediate CSV rounding loss and CSV→Parquet parsing overhead.
+
+## Two-Layer Testing (`pytest` + `@pytest.mark.neuralyzer_e2e`)
+
+1. **Always-on unit tests (`tests/backends/neuralyzer/test_runner.py` & `test_templates.py`):** Never require the binary. Test CLI argv assembly, `.env` runner resolution precedence, `cached_describe_neuralyzer_io()` deduplication, and that every checked-in template declares `"schema_version": 2`.
+2. **Optional live-binary tests (`@pytest.mark.neuralyzer_e2e`):** Run `--validate --json` and `--describe-io` zero-I/O checks (plus synthetic boundary-parity fixtures) whenever `DataManagerPipelineRunner` is available via `.env` / `NEURALYZER_RUNNER` / `PATH`, and `pytest.skip` gracefully on machines without the binary.

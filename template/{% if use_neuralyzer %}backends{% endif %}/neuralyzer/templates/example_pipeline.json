@@ -1,0 +1,48 @@
+{
+  "schema_version": 2,
+  "variables": {
+    "ttl_file": "digitalin.dat",
+    "camera_ttl_index": 1,
+    "ttl_header_bytes": 0
+  },
+  "data": [
+    {
+      "filepath": "${repo_root}/data/external/local/${experiment}/${animal}/${session}/${ttl_file}",
+      "data_type": "time",
+      "name": "time",
+      "format": "uint16",
+      "channel": "${camera_ttl_index}",
+      "transition": "falling",
+      "header_size": "${ttl_header_bytes}"
+    },
+    {
+      "filepath": "${repo_root}/data/external/gdrive/${experiment}/${animal}/${session}/lines/line_0.csv",
+      "data_type": "line",
+      "format": "csv",
+      "name": "line_0",
+      "clock": "time"
+    }
+  ],
+  "commands": [
+    {
+      "command_name": "RunTransformsV2Pipeline",
+      "parameters": {
+        "input_key": "line_0",
+        "output_key": "line_0_curvature",
+        "pipeline_path": "pipelines/example_curvature.json"
+      }
+    }
+  ],
+  "saves": [
+    {
+      "data_key": "line_0_curvature",
+      "format": "parquet",
+      "path": "curvature.parquet",
+      "format_options": {
+        "time_column": "Time",
+        "value_column": "Data",
+        "compression": "Snappy"
+      }
+    }
+  ]
+}

@@ -11,11 +11,13 @@ _REPO_ROOT = Path(__file__).resolve().parent.parent
 # Dependency direction:
 #   {{ core_package }} -> (no internal dependencies)
 #   figures            -> {{ core_package }}
-#   dvc_pipeline       -> {{ core_package }}
-#   workflow           -> {{ core_package }}, figures, dvc_pipeline
+#   backends           -> {{ core_package }}
+#   dvc_pipeline       -> {{ core_package }}, backends
+#   workflow           -> {{ core_package }}, figures, backends, dvc_pipeline
 FORBIDDEN_IMPORTS: dict[str, frozenset[str]] = {
-    "{{ core_package }}": frozenset({"figures", "workflow", "dvc_pipeline"}),
-    "figures": frozenset({"workflow", "dvc_pipeline"}),
+    "{{ core_package }}": frozenset({"figures", "workflow", "dvc_pipeline", "backends"}),
+    "figures": frozenset({"workflow", "dvc_pipeline", "backends"}),
+    "backends": frozenset({"figures", "workflow"}),
     "dvc_pipeline": frozenset({"figures", "workflow"}),
 }
 
@@ -96,8 +98,9 @@ def test_layer_import_boundaries() -> None:
 def test_boundary_checker_catches_forbidden_imports(tmp_path: Path) -> None:
     core_dir = tmp_path / "{{ core_package }}"
     fig_dir = tmp_path / "figures"
+    backends_dir = tmp_path / "backends"
     dvc_dir = tmp_path / "dvc_pipeline"
-    for directory in (core_dir, fig_dir, dvc_dir):
+    for directory in (core_dir, fig_dir, backends_dir, dvc_dir):
         directory.mkdir()
 
     (core_dir / "bad_core.py").write_text(
@@ -108,7 +111,11 @@ def test_boundary_checker_catches_forbidden_imports(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     (fig_dir / "bad_fig.py").write_text(
-        "import importlib\nmod = importlib.import_module('workflow.figures.components')\n",
+        "import importlib\nmod = importlib.import_module('backends.neuralyzer')\n",
+        encoding="utf-8",
+    )
+    (backends_dir / "bad_backend.py").write_text(
+        "import workflow.figures\n",
         encoding="utf-8",
     )
     (dvc_dir / "bad_dvc.py").write_text(
@@ -117,9 +124,10 @@ def test_boundary_checker_catches_forbidden_imports(tmp_path: Path) -> None:
     )
 
     violations = collect_boundary_violations(repo_root=tmp_path)
-    assert len(violations) == 4
+    assert len(violations) == 5
     joined = "\n".join(violations)
     assert "bad_core.py:1:" in joined
     assert "bad_core.py:3:" in joined
     assert "bad_fig.py:2:" in joined
+    assert "bad_backend.py:1:" in joined
     assert "bad_dvc.py:1:" in joined

@@ -81,6 +81,6 @@ quarto render docs
 - **Phase 1 Optional Toggles:**
   - `use_external_symlinks` (`data/external/{local,gdrive}` + cross-platform `scripts/setup_env.py`)
   - `use_dvc` (`dvc.yaml`, starter `data/sessions.csv`, `dvc_pipeline/build_params.py`)
-  - `use_neuralyzer` (`dvc_pipeline/neuralyzer_json.py`, V2 starter templates, unit tests)
+  - `use_neuralyzer` (`backends/neuralyzer/runner.py` with native `--var`/`--validate`/`--describe-io`, `"schema_version": 2` Parquet starter template, and zero-binary + `@pytest.mark.neuralyzer_e2e` tests)
 - **Phase 2 Planned Backends** *(documented in `docs/` now)*:
   - Composable `backends/` toggles for `r`, `stan` (depends on `r`), `moose`, and generic conda-isolated tool wrappers.

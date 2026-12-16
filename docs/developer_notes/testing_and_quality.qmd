@@ -30,10 +30,11 @@ To prevent accidental coupling across repository layers—especially when multip
 
 | Package | May Import Internally | Forbidden Imports |
 | :--- | :--- | :--- |
-| **`<core_package>`** *(e.g., `neuro_core`)* | *(none — pure domain layer)* | `figures`, `workflow`, `dvc_pipeline` |
-| **`figures`** *(Layer 1 pure plotting)* | `<core_package>` | `workflow`, `dvc_pipeline` |
-| **`dvc_pipeline`** *(raw ingestion / Neuralyzer)* | `<core_package>` | `figures`, `workflow` |
-| **`workflow`** *(Layer 2/3 drivers & stitchers)* | `<core_package>`, `figures`, `dvc_pipeline` | *(top-level orchestrator)* |
+| **`<core_package>`** *(e.g., `neuro_core`)* | *(none — pure domain layer)* | `figures`, `workflow`, `dvc_pipeline`, `backends` |
+| **`figures`** *(Layer 1 pure plotting)* | `<core_package>` | `workflow`, `dvc_pipeline`, `backends` |
+| **`backends`** *(external tool adapters)* | `<core_package>` | `figures`, `workflow` |
+| **`dvc_pipeline`** *(DVC ingestion & ledgers)* | `<core_package>`, `backends` | `figures`, `workflow` |
+| **`workflow`** *(Layer 2/3 drivers & stitchers)* | `<core_package>`, `figures`, `backends`, `dvc_pipeline` | *(top-level orchestrator)* |
 
 `tests/test_architecture_boundaries.py` parses every `.py` file using Python's built-in `ast` module and fails `pytest` with exact `file:line` diagnostics on any forbidden top-level `import`, `from ... import ...`, nested/lazy function import, or string-literal `importlib.import_module(...)`.
 

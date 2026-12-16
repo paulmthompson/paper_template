@@ -250,6 +250,22 @@ def print_tool_health_check() -> None:
         {% endif %}
         if found is None:
             found = next((shutil.which(cmd) for cmd in candidates if shutil.which(cmd)), None)
+        {% if use_neuralyzer %}
+        if found is not None and "Neuralyzer" in label:
+            try:
+                proc = subprocess.run(
+                    [found, "--version"],
+                    capture_output=True,
+                    text=True,
+                    timeout=5,
+                    check=False,
+                )
+                ver = proc.stdout.strip()
+                if proc.returncode == 0 and ver:
+                    found = f"{found} ({ver})"
+            except OSError:
+                pass
+        {% endif %}
         status = found if found is not None else "NOT FOUND (optional / set in .env, env, or PATH)"
         print(f"  - {label}: {status}")
 

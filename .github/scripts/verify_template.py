@@ -29,6 +29,15 @@ _PROFILES: dict[str, dict[str, str]] = {
         "use_neuralyzer": "false",
         "include_example_figure": "true",
     },
+    "neuralyzer_snakemake": {
+        "project_name": "neuralyzer_only_paper",
+        "project_slug": "neuralyzer-only-paper",
+        "core_package": "neuro_core",
+        "use_external_symlinks": "false",
+        "use_dvc": "false",
+        "use_neuralyzer": "true",
+        "include_example_figure": "false",
+    },
     "full": {
         "project_name": "full_paper",
         "project_slug": "full-paper",
@@ -93,6 +102,19 @@ def verify_profile(profile_name: str) -> None:
                 msg = f"Machine-local key {forbidden_key!r} leaked into .copier-answers.yml"
                 raise AssertionError(msg)
 
+        # Run full repository verification suite before writing a synthetic dummy runner to .env
+        # (ensures @pytest.mark.neuralyzer_e2e tests skip cleanly when no real binary is installed)
+        _run(["uv", "run", "ruff", "check"], cwd=dst)
+        _run(["uv", "run", "ruff", "format", "--check"], cwd=dst)
+        _run(["uv", "run", "ty", "check"], cwd=dst)
+        _run(["uv", "run", "pytest", "-v"], cwd=dst)
+        _run(["uv", "run", "snakefmt", "--check", "Snakefile", "workflow/"], cwd=dst)
+        _run(["uv", "run", "snakemake", "--cores", "1"], cwd=dst)
+
+        if profile["use_dvc"] == "false" and (dst / "dvc_pipeline").exists():
+            msg = "dvc_pipeline/ should not exist when use_dvc=false"
+            raise AssertionError(msg)
+
         # Configure machine-local symlinks & .env tool path via scripts/setup_env.py
         # (including a directory name containing spaces to test quoting & links/junctions)
         if profile_name == "full":
@@ -142,20 +164,12 @@ def verify_profile(profile_name: str) -> None:
                     "-c",
                     (
                         "from pathlib import Path; "
-                        "from dvc_pipeline.neuralyzer_json import resolve_neuralyzer_runner; "
+                        "from backends.neuralyzer.runner import resolve_neuralyzer_runner; "
                         f"assert resolve_neuralyzer_runner().resolve() == Path({str(fake_runner)!r}).resolve()"
                     ),
                 ],
                 cwd=dst,
             )
-
-        # Run full repository verification suite
-        _run(["uv", "run", "ruff", "check"], cwd=dst)
-        _run(["uv", "run", "ruff", "format", "--check"], cwd=dst)
-        _run(["uv", "run", "ty", "check"], cwd=dst)
-        _run(["uv", "run", "pytest", "-v"], cwd=dst)
-        _run(["uv", "run", "snakefmt", "--check", "Snakefile", "workflow/"], cwd=dst)
-        _run(["uv", "run", "snakemake", "--cores", "1"], cwd=dst)
 
         if profile["include_example_figure"] == "true":
             for rel_pdf in (

@@ -42,7 +42,7 @@ See [figures/README.md](figures/README.md) and [workflow/README.md](workflow/REA
 - **Snakemake Orchestration:** Snakemake manages both ingest (`data/processed/`) and downstream analysis/figures (`results/`). Use `ancient(...)` for large immutable raw inputs and configure rerun triggers in `workflow/profiles/default/config.yaml`.
 {% endif %}
 {% if use_neuralyzer %}
-- **Neuralyzer CLI:** Neuralyzer templates live in `dvc_pipeline/neuralyzer_templates/` (preferring V2 `commands` + `pipelines/*.json`) and are rendered by `dvc_pipeline/neuralyzer_json.py`. Resolve the native `DataManagerPipelineRunner` binary via `--neuralyzer-runner`, `NEURALYZER_RUNNER` (environment or git-ignored `.env`), or `PATH` — never hardcode machine paths. Unit tests must not require the Neuralyzer binary.
+- **Neuralyzer CLI (`backends/neuralyzer/`):** Checked-in `"schema_version": 2` templates live in `backends/neuralyzer/templates/` (with V2 sub-pipelines under `templates/pipelines/` and native Parquet `saves[]`). Invoke `DataManagerPipelineRunner` via `backends/neuralyzer/runner.py` using native `--var`, `--output-dir`, `--emit-resolved-json`, `--validate --json`, and `--describe-io` (never re-implement JSON variable substitution in Python). Resolve the binary via `--neuralyzer-runner`, `NEURALYZER_RUNNER` (environment or git-ignored `.env`), or `PATH`. Keep always-on unit tests binary-free and mark live binary tests with `@pytest.mark.neuralyzer_e2e`.
 {% endif %}
 - **Windows CLI-Limit Safety:** For Snakemake aggregation rules that consume many input files, write a UTF-8 newline-delimited manifest in a `run:` block and read it with `{{ core_package }}.path_manifest.load_paths_from_line_manifest` instead of passing hundreds of paths on a `shell:` command line.
 
@@ -52,7 +52,7 @@ See [figures/README.md](figures/README.md) and [workflow/README.md](workflow/REA
 
 - **Always use `uv run ...`:** Run Python CLIs as modules (`uv run python -m ...`), Snakemake, {% if use_dvc %}DVC, {% endif %}linters, and tests via `uv run`.
 - **Temp-Only Test Write Guard:** `tests/conftest.py` installs a session-wide `sys.addaudithook` + PyArrow write guard blocking writes outside temporary directories (`tmp_path`) and `.pytest_cache`. Never write to `data/` or `results/` from tests.
-- **Automated Import-Boundary Guard:** `tests/test_architecture_boundaries.py` enforces on every `uv run pytest` run that `{{ core_package }}/` never imports `figures`/`workflow`/`dvc_pipeline`, `figures/` never imports `workflow`/`dvc_pipeline`, and `dvc_pipeline/` never imports `figures`/`workflow`.
+- **Automated Import-Boundary Guard:** `tests/test_architecture_boundaries.py` enforces on every `uv run pytest` run that `{{ core_package }}/` never imports `figures`/`workflow`/`dvc_pipeline`/`backends`, `figures/` never imports `workflow`/`dvc_pipeline`/`backends`, and `backends/` & `dvc_pipeline/` never import `figures`/`workflow`.
 - **Required Checks After Python / Workflow Edits:**
   ```bash
   uv run ruff check

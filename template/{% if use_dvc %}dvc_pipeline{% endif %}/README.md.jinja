@@ -1,0 +1,21 @@
+# `dvc_pipeline/` — Data Ingestion & Ledger Sync
+
+This directory owns DVC-managed raw/curated data preprocessing that populates the local cached Parquet tables under `data/processed/`.
+
+## Ledger-to-`params.yaml` (`build_params.py`)
+
+- Checked-in CSV ledgers under `data/` (starting with `data/sessions.csv`) are the Single Source of Truth for included sessions (`Pipeline_Status == "Include"`).
+- Run `uv run python dvc_pipeline/build_params.py` to regenerate git-ignored `params.yaml`.
+- Digit-leading IDs (such as `'0718_1'`) are quoted automatically so YAML never strips leading zeros or parses them as integers.
+- Any top-level keys outside `_PRODUCED_PARAM_KEYS` in an existing `params.yaml` are preserved across regenerations.
+- After updating `params.yaml`, run `uv run dvc repro` to refresh `data/processed/`.
+{% if use_neuralyzer %}
+
+## Combining DVC with Neuralyzer (`backends/neuralyzer/`)
+
+Neuralyzer templates and native CLI helpers live in [backends/neuralyzer/README.md](../backends/neuralyzer/README.md). When wiring a Neuralyzer stage in `dvc.yaml`:
+
+- Invoke `DataManagerPipelineRunner` with `--pipeline`, `--output-dir`, `--emit-resolved-json`, and repeatable `--var key=value` overrides.
+- Track `rendered_pipeline.json` and the native Parquet outputs as DVC `outs`.
+- Pair `dvc.yaml` with a `pytest` sync test querying `backends.neuralyzer.describe_neuralyzer_io()` so `dvc.yaml` `deps` never drift out of sync with template inputs or nested `pipelines/*.json` sub-pipelines.
+{% endif %}

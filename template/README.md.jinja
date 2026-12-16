@@ -34,9 +34,12 @@
 
 ## Repository Map
 
-- [data/README.md](data/README.md) — External symlinks, master ledgers, and `data/processed/` Parquet firewall.
-{% if use_dvc or use_neuralyzer %}
-- [dvc_pipeline/README.md](dvc_pipeline/README.md) — `build_params.py`, DVC stages{% if use_neuralyzer %}, and Neuralyzer CLI V2 integration{% endif %}.
+- [data/README.md](data/README.md) — External symlinks, master ledgers, and `data/processed/` Parquet cache.
+{% if use_dvc %}
+- [dvc_pipeline/README.md](dvc_pipeline/README.md) — `build_params.py` and DVC `foreach` stages.
+{% endif %}
+{% if use_neuralyzer %}
+- [backends/neuralyzer/README.md](backends/neuralyzer/README.md) — Native Neuralyzer CLI (`schema_version: 2`, `--var`, `--validate`, `--describe-io`, Parquet I/O).
 {% endif %}
 - `{{ core_package }}/` — Shared domain logic and `path_manifest.py` (Windows CLI-limit-safe manifests).
 - [figures/README.md](figures/README.md) — Layer 1 pure Matplotlib plotting library and shared styles.

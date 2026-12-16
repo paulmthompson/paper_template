@@ -24,7 +24,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
-        profile: [minimal, default, full]
+        profile: [minimal, default, neuralyzer_snakemake, full]
 
     steps:
       - name: Checkout repository

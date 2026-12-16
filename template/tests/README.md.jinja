@@ -1,6 +1,6 @@
 # `tests/` — Unit Tests & Temp-Only Write Guard
 
-Unit tests mirror the repository's active Python packages 1:1 (`tests/{{ core_package }}/`, `tests/figures/`, `tests/workflow/`{% if use_dvc or use_neuralyzer %}, `tests/dvc_pipeline/`{% endif %}).
+Unit tests mirror the repository's active Python packages 1:1 (`tests/{{ core_package }}/`, `tests/figures/`, `tests/workflow/`{% if use_dvc %}, `tests/dvc_pipeline/`{% endif %}{% if use_neuralyzer %}, `tests/backends/neuralyzer/`{% endif %}).
 
 ## Temp-Only Filesystem Write Guard (`conftest.py`)
 
@@ -16,9 +16,9 @@ Attempting to write into `data/` or `results/` from a unit test immediately rais
 
 `tests/test_architecture_boundaries.py` parses all Python source files via `ast` and enforces directional layer boundaries automatically during `uv run pytest`:
 
-- `{{ core_package }}/` must never import `figures`, `workflow`, or `dvc_pipeline`.
-- `figures/` (Layer 1) must never import `workflow` or `dvc_pipeline`.
-- `dvc_pipeline/` must never import `figures` or `workflow`.
+- `{{ core_package }}/` must never import `figures`, `workflow`, `dvc_pipeline`, or `backends`.
+- `figures/` (Layer 1) must never import `workflow`, `dvc_pipeline`, or `backends`.
+- `backends/` and `dvc_pipeline/` must never import `figures` or `workflow`.
 
 ## Running Tests
 
@@ -26,5 +26,5 @@ Attempting to write into `data/` or `results/` from a unit test immediately rais
 uv run pytest
 ```
 {% if use_neuralyzer %}
-Normal `pytest` runs must **never** require the external `DataManagerPipelineRunner` binary; test template rendering, variable expansion, and Parquet post-processing against `tmp_path` fixtures instead.
+Always-on unit tests under `tests/backends/neuralyzer/` must **never** require the `DataManagerPipelineRunner` binary; live `--validate` and `--describe-io` tests are marked with `@pytest.mark.neuralyzer_e2e` and auto-skip when the binary is absent.
 {% endif %}
